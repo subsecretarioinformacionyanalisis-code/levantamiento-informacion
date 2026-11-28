@@ -1,4 +1,4 @@
-# Registro de afectaciones en territorio, inundaciones Galápagos
+# Levantamiento de información en territorio, SNGR
 
 App web instalable (PWA) para levantar afectaciones desde el celular, con y sin conexión.
 Envía las fichas al backend de Google Apps Script, que escribe en el Google Sheet

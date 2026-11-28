@@ -179,7 +179,7 @@ var ReportePDF = (function () {
     return cargarLib().then(cargarLogo).then(function () {
       return Promise.all((d.fotos || []).slice(0, 8).map(function (f) { return blobADatos(f.blob).then(function (x) { return x && Object.assign(x, { etiqueta: f.etiqueta }); }); }));
     }).then(function (fotos) {
-      var h = Hoja('Ficha de afectación en territorio', d.tipo_evento + ' · ' + d.id_evento + ' · ' + d.tipo_ficha + '\nGenerado el ' + ahoraTexto() + ' · Registro de afectaciones, SNGR' + (d.aviso ? '\n' + d.aviso : ''));
+      var h = Hoja('Ficha de afectación en territorio', d.tipo_evento + ' · ' + d.id_evento + ' · ' + d.tipo_ficha + '\nGenerado el ' + ahoraTexto() + ' · Levantamiento de información, SNGR' + (d.aviso ? '\n' + d.aviso : ''));
       h.cabecera();
       h.seccion('Ubicación');
       h.tabla([{ w: 34 }, { w: 66 }], [
@@ -223,7 +223,7 @@ var ReportePDF = (function () {
         });
         if (col === 1) h.y += filaAlto;
       }
-      h.pie('Registro de afectaciones, SNGR · ' + d.id_evento + ' · Información levantada en territorio, sujeta a verificación');
+      h.pie('Levantamiento de información, SNGR · ' + d.id_evento + ' · Información levantada en territorio, sujeta a verificación');
       return h.doc.output('blob');
     });
   }
@@ -231,7 +231,7 @@ var ReportePDF = (function () {
   // ---------- Reporte de varios eventos (administrador) ----------
   function resumen(d) {
     return cargarLib().then(cargarLogo).then(function () {
-      var h = Hoja('Reporte de afectaciones registradas en territorio', 'Corte: ' + ahoraTexto() + ' · Registro de afectaciones, SNGR\nAlcance: ' + d.alcance);
+      var h = Hoja('Reporte de afectaciones registradas en territorio', 'Corte: ' + ahoraTexto() + ' · Levantamiento de información, SNGR\nAlcance: ' + d.alcance);
       h.cabecera();
       h.seccion('Indicadores');
       h.tabla([{ t: 'Indicador', w: 55 }, { t: 'Valor', w: 15 }, { t: 'Detalle', w: 40 }], d.indicadores.map(function (k) { return [k[0], String(k[1]), k[2]]; }));
@@ -240,7 +240,7 @@ var ReportePDF = (function () {
       h.tabla([{ t: 'Provincia', w: 16 }, { t: 'Cantón', w: 16 }, { t: 'Parroquia', w: 18 }, { t: 'Eventos', w: 9 }, { t: 'Activos', w: 9 }, { t: 'Con personas afectadas', w: 11 }, { t: 'Con viviendas afectadas', w: 11 }, { t: 'Con infraestructura esencial', w: 12 }, { t: 'Área afectada (ha)', w: 10 }], d.territorio, { tam: 7.5 });
       h.seccion('Detalle de eventos');
       h.tabla([{ t: 'Evento', w: 20 }, { t: 'Ubicación', w: 28 }, { t: 'Estado', w: 13 }, { t: 'Afectación', w: 24 }, { t: 'Descripción', w: 30 }], d.detalle, { tam: 7.5 });
-      h.pie('Registro de afectaciones, SNGR · Información levantada en territorio, sujeta a verificación');
+      h.pie('Levantamiento de información, SNGR · Información levantada en territorio, sujeta a verificación');
       return h.doc.output('blob');
     });
   }

@@ -1,4 +1,4 @@
-/* App de campo: registro de afectaciones en territorio, SNGR (todo el país) */
+/* App de campo: levantamiento de información en territorio, SNGR (todo el país) */
 (function () {
   'use strict';
 
@@ -412,7 +412,7 @@
   // Inicio
   // ----------------------------------------------------------------
   function vistaInicio() {
-    limpiarVista(); marca(true); marcar('inicio'); S.pila = []; titulo('Registro de afectaciones');
+    limpiarVista(); marca(true); marcar('inicio'); S.pila = []; titulo('Levantamiento de información');
     var ahora = Date.now();
     var borr = S.fichas.filter(function (f) { return f.estado === 'borrador'; });
     var pend = S.fichas.filter(function (f) { return f.estado === 'pendiente' || f.estado === 'enviando'; });
