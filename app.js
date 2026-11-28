@@ -2301,13 +2301,24 @@
     fetch('datos/parroquias.geojson').then(function (r) { return r.ok ? r.json() : null; }).then(function (g) { S.parroquias = g; }).catch(function () {});
 
     if (!estaInstalada()) { vistaInstalar(); return; }
+    // Si el almacenamiento del teléfono no responde, se avisa en lugar de quedarse cargando
+    var abierta = false;
+    var vigia = setTimeout(function () { if (!abierta) fallaArranque(); }, 12000);
     cargarDatos().then(function () {
+      abierta = true; clearTimeout(vigia);
       actualizarConexion();
       if (!S.sesion) return vistaAcceso();
       vistaInicio();
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
       enviarAhora(true);
-    });
+    }).catch(function (err) { clearTimeout(vigia); informarError('arranque', err && (err.stack || err.message) || err); fallaArranque(); });
+  }
+  function fallaArranque() {
+    titulo('Levantamiento de información');
+    $('#vista').innerHTML = '<div class="tarjeta"><h2>La app no terminó de abrir</h2><p>El almacenamiento del teléfono no respondió a tiempo. ' +
+      'Sus fichas guardadas no se pierden. Toque Reintentar; si continúa, cierre la app por completo y vuelva a abrirla.</p>' +
+      '<button class="btn primario" id="reintentar">Reintentar</button></div>';
+    $('#reintentar').onclick = function () { location.reload(); };
   }
   arrancar();
 

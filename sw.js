@@ -1,7 +1,7 @@
 /* Service worker: abre la app sin conexión, guarda teselas del mapa y sincroniza en segundo plano (Android) */
 importScripts('config.js', 'db.js', 'sync.js');
 
-var APP = 'campo-app-v18';
+var APP = 'campo-app-v19';
 var TESELAS = 'campo-teselas-v2';
 var ARCHIVOS = [
   './', 'index.html', 'app.js', 'estilos.css', 'config.js', 'catalogos.js', 'db.js', 'sync.js',
@@ -24,6 +24,14 @@ self.addEventListener('activate', function (e) {
     return Promise.all(ks.filter(function (k) { return k !== APP && k !== TESELAS; }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
+
+var ESPERA_RED_MS = 3000;
+function conLimite(promesa, ms) {
+  return new Promise(function (ok, mal) {
+    var t = setTimeout(function () { mal(new Error('red lenta')); }, ms);
+    promesa.then(function (r) { clearTimeout(t); ok(r); }, function (err) { clearTimeout(t); mal(err); });
+  });
+}
 
 function esTesela(url) {
   return /arcgisonline\.com|tile\.openstreetmap\.org/.test(url);
@@ -49,13 +57,15 @@ self.addEventListener('fetch', function (e) {
   // El mapa base se lee por rangos y se guarda en IndexedDB desde la app: el service worker no lo intercepta
   if (/\/mapa-base-sngr\//.test(url)) return;
   if (new URL(url).origin === self.location.origin) {
-    // Archivos de la app: red primero para recibir actualizaciones, copia guardada sin conexión
-    e.respondWith(fetch(req).then(function (r) {
+    // Archivos de la app: red primero para recibir actualizaciones, pero con señal débil no se espera más de
+    // ESPERA_RED_MS: se abre con la copia guardada y la descarga sigue en segundo plano para la próxima vez
+    var red = fetch(req).then(function (r) {
       if (r.ok) { var copia = r.clone(); caches.open(APP).then(function (c) { c.put(req, copia); }); }
       return r;
-    }).catch(function () {
+    });
+    e.respondWith(conLimite(red, ESPERA_RED_MS).catch(function () {
       return caches.match(req, { ignoreSearch: true }).then(function (hit) {
-        return hit || caches.match('index.html');
+        return hit || red.catch(function () { return caches.match('index.html'); });
       });
     }));
   }
