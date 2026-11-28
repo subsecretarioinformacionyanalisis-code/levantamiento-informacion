@@ -2252,7 +2252,33 @@
   window.addEventListener('error', function (e) { informarError('pagina', (e.message || '') + ' @ ' + (e.filename || '') + ':' + (e.lineno || '')); });
   window.addEventListener('unhandledrejection', function (e) { var r = e.reason; informarError('promesa', r && (r.stack || r.message) || r); });
 
+  // Botón atrás del teléfono: regresa a la pantalla anterior dentro de la app.
+  // En la pantalla principal pide una segunda pulsación (dentro de 2 segundos) para salir.
+  function botonAtras() {
+    var listo = false, salida = null;
+    function armar() { if (listo) return; try { history.pushState({ app: 1 }, ''); listo = true; } catch (e) {} }
+    window.addEventListener('popstate', function () {
+      listo = false;
+      if (salida) { clearTimeout(salida); salida = null; }
+      var b;
+      if ($('#modal').innerHTML) {
+        b = $('#modal #mNo');
+        if (b) b.click(); else cerrarModal();
+        return armar();
+      }
+      // Dibujando en el mapa: Atrás cancela el dibujo; en la ficha: paso anterior; en otras pantallas: botón ‹ de la barra
+      b = $('#hCancelar') || $('#ant') || ($('#btnVolver').hidden ? null : $('#btnVolver'));
+      if (b) { b.click(); return armar(); }
+      // Pantalla principal: la siguiente pulsación sale de la app; si no llega en 2 segundos, se vuelve a proteger
+      toast('Presione atrás otra vez para salir', 2000);
+      salida = setTimeout(function () { salida = null; armar(); }, 2000);
+    });
+    document.addEventListener('click', armar, true);
+    armar();
+  }
+
   function arrancar() {
+    botonAtras();
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
     window.addEventListener('online', function () { actualizarConexion(); if (S.sesion) reintentarLuego(1, 15); });
     window.addEventListener('offline', actualizarConexion);
