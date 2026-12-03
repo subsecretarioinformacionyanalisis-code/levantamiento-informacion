@@ -1384,6 +1384,29 @@
     if (f.tipo === 'INICIAL' && !(f.ubicacion && f.ubicacion.aceptada)) iniciarGPS();
   }
 
+  // Lista desplegable con colores: el botón muestra la opción elegida con el color de su fenómeno causal
+  // y al tocarlo se abre una hoja con las opciones agrupadas y diferenciadas por color.
+  function desplegable(id, n, etiqueta, oblig, actual, deshab, vacio, valor) {
+    var col = actual && actual.col ? actual.col : '';
+    return '<div class="campo"><div class="etq">' + (n ? '<span class="paso-n">' + n + '</span>' : '') + esc(etiqueta) + (oblig ? ' <span class="oblig">*</span>' : ' <span class="muted">(opcional)</span>') + '</div>' +
+      '<button type="button" class="despl' + (actual ? ' lleno' : '') + '" id="' + id + '" data-val="' + esc(valor || '') + '"' + (col ? ' style="--col:' + col + '"' : '') + (deshab ? ' disabled' : '') + '>' +
+      (actual && actual.cod ? '<span class="despl-cod">' + esc(actual.cod) + '</span>' : '') +
+      '<span class="despl-txt">' + esc(actual ? actual.t : vacio) + '</span><span class="despl-flecha" aria-hidden="true">▾</span></button></div>';
+  }
+  function abrirOpciones(titulo, grupos, valor, alElegir) {
+    var m = modal('<h2>' + esc(titulo) + '</h2>' + grupos.map(function (g) {
+      return '<div class="op-grupo" style="--col:' + (g.col || '#4a5a70') + '">' + (g.n ? '<div class="op-grupo-t">' + esc(g.n) + '</div>' : '') +
+        g.ops.map(function (o) {
+          return '<button type="button" class="op-lista' + (o.v === valor ? ' sel' : '') + '" data-op="' + esc(o.v) + '">' +
+            (o.cod ? '<span class="op-cod">' + esc(o.cod) + '</span>' : '') + '<span class="op-t">' + esc(o.t) + '</span>' + (o.nota ? '<span class="op-nota">' + esc(o.nota) + '</span>' : '') + '</button>';
+        }).join('') + '</div>';
+    }).join('') + '<button class="btn" id="opCerrar" style="margin-top:12px">Cerrar</button>');
+    m.classList.add('hoja-opciones');
+    $$('[data-op]', m).forEach(function (b) { b.onclick = function () { cerrarModal(); alElegir(b.getAttribute('data-op')); }; });
+    $('#opCerrar', m).onclick = cerrarModal;
+    var sel = $('.op-lista.sel', m); if (sel) sel.scrollIntoView({ block: 'center' });
+  }
+
   // Evento adverso según el Catálogo Nacional (Resolución SNGR-312-2025), en tres listas en cascada:
   // clase de evento, tipo de evento adverso y subtipo (solo si el tipo tiene). El fenómeno causal se asigna solo.
   function selectorEvento(cont) {
@@ -1392,31 +1415,33 @@
     var clase = t ? t.clase : (S.evClase || (ant ? ant.clase : ''));
     var tipos = [];
     EVENTOS_ADVERSOS.forEach(function (fe) { fe.t.forEach(function (x) { if (x.c === clase) tipos.push(Eventos.porId(x.id)); }); });
-    var fen = t ? t.fen.n : (tipos.length ? tipos[0].fen.n : '');
-    var opc = function (val, txt, sel) { return '<option value="' + esc(val) + '"' + (sel ? ' selected' : '') + '>' + esc(txt) + '</option>'; };
-    var h = '<div class="campo"><label for="evClase">Clase de evento <span class="oblig">*</span></label><select id="evClase">' + opc('', 'Seleccione la clase de evento', !clase) +
-      EVENTOS_ADVERSOS.map(function (fe) {
-        var cs = []; fe.t.forEach(function (x) { if (cs.indexOf(x.c) < 0) cs.push(x.c); });
-        return '<optgroup label="' + esc(fe.n) + '">' + cs.map(function (c) { return opc(c, c, c === clase); }).join('') + '</optgroup>';
-      }).join('') + '</select></div>';
-    h += '<div class="campo"><label for="evTipo">Tipo de evento adverso <span class="oblig">*</span></label><select id="evTipo"' + (clase ? '' : ' disabled') + '>' +
-      opc('', clase ? 'Seleccione el tipo de evento' : 'Primero elija la clase de evento', !t) +
-      tipos.map(function (x) { return opc(x.id, x.id + ' ' + x.n, t && t.id === x.id); }).join('') + '</select>' +
-      (ant && !t ? '<p class="muted">Ficha anterior al catálogo (' + esc(v['Tipo de Evento']) + '): elija el tipo.</p>' : '') + '</div>';
-    var subs = t ? t.sub : [];
-    h += '<div class="campo"><label for="evSub">Subtipo de evento adverso <span class="muted">(opcional)</span></label><select id="evSub"' + (subs.length ? '' : ' disabled') + '>' +
-      (subs.length ? opc('', 'Sin especificar', !v['Subtipo']) + subs.map(function (x) { return opc(x[1], x[0] + ' ' + x[1], v['Subtipo'] === x[1]); }).join('') +
-        opc(SUBTIPO_NO_DETERMINADO, SUBTIPO_NO_DETERMINADO, v['Subtipo'] === SUBTIPO_NO_DETERMINADO)
-        : opc('', t ? 'Este tipo no tiene subtipos' : 'Se habilita si el tipo tiene subtipos', true)) + '</select></div>';
-    h += '<p class="muted" id="evFen">Fenómeno causal: <b>' + esc(fen || 'se asigna al elegir la clase') + '</b></p>';
+    var feC = tipos.length ? tipos[0].fen : null, fen = t ? t.fen.n : (feC ? feC.n : '');
+    var subs = t ? t.sub : [], sv = v['Subtipo'] || '', s = subs.filter(function (x) { return x[1] === sv; })[0];
+    var h = desplegable('evClase', 1, 'Clase de evento', true, clase ? { t: clase, col: feC && feC.col } : null, false, 'Seleccione la clase de evento', clase) +
+      desplegable('evTipo', 2, 'Tipo de evento adverso', true, t ? { t: t.n, cod: t.id, col: t.fen.col } : null, !clase, clase ? 'Seleccione el tipo de evento' : 'Primero elija la clase de evento', t ? t.id : '') +
+      (ant && !t ? '<p class="muted">Ficha anterior al catálogo (' + esc(v['Tipo de Evento']) + '): elija el tipo.</p>' : '') +
+      desplegable('evSub', 3, 'Subtipo de evento adverso', false, sv ? { t: sv, cod: s ? s[0] : '', col: t.fen.col } : null, !subs.length,
+        subs.length ? 'Sin especificar' : (t ? 'Este tipo no tiene subtipos' : 'Se habilita si el tipo tiene subtipos'), sv);
+    h += '<p class="fen-auto"' + (fen ? ' style="--col:' + (t ? t.fen.col : feC.col) + '"' : '') + '>Fenómeno causal: <b id="evFen">' + esc(fen || 'se asigna al elegir la clase') + '</b></p>';
     cont.innerHTML = h;
-    $('#evClase', cont).onchange = function () {
-      S.evClase = this.value;
-      if (t && t.clase !== this.value) elegirTipo(null);
-      selectorEvento(cont);
+    $('#evClase', cont).onclick = function () {
+      abrirOpciones('Clase de evento', EVENTOS_ADVERSOS.map(function (fe) {
+        var cs = []; fe.t.forEach(function (x) { if (cs.indexOf(x.c) < 0) cs.push(x.c); });
+        return { n: fe.n, col: fe.col, ops: cs.map(function (c) { var n = fe.t.filter(function (x) { return x.c === c; }).length; return { v: c, t: c, nota: n + (n > 1 ? ' tipos' : ' tipo') }; }) };
+      }), clase, function (c) {
+        S.evClase = c;
+        if (t && t.clase !== c) elegirTipo(null);
+        selectorEvento(cont);
+      });
     };
-    $('#evTipo', cont).onchange = function () { elegirTipo(this.value ? Eventos.porId(this.value) : null); selectorEvento(cont); };
-    $('#evSub', cont).onchange = function () { v['Subtipo'] = this.value; guardar(); };
+    $('#evTipo', cont).onclick = function () {
+      abrirOpciones('Tipo de evento adverso · ' + clase, [{ n: fen, col: feC.col, ops: tipos.map(function (x) { return { v: x.id, t: x.n, cod: x.id, nota: x.sub.length ? x.sub.length + ' subtipos' : '' }; }) }],
+        t ? t.id : '', function (id) { elegirTipo(Eventos.porId(id)); selectorEvento(cont); });
+    };
+    $('#evSub', cont).onclick = function () {
+      abrirOpciones('Subtipo · ' + t.id + ' ' + t.n, [{ n: null, col: t.fen.col, ops: [{ v: '', t: 'Sin especificar' }].concat(subs.map(function (x) { return { v: x[1], t: x[1], cod: x[0] }; }))
+        .concat([{ v: SUBTIPO_NO_DETERMINADO, t: SUBTIPO_NO_DETERMINADO }]) }], sv, function (x) { v['Subtipo'] = x; guardar(); selectorEvento(cont); });
+    };
     function elegirTipo(nuevo) {
       var antes = v['Tipo de Evento'], n = nuevo ? nuevo.n : '';
       if (antes === n) return;
@@ -1573,12 +1598,8 @@
     var causas = Variables.causas(tipo);
     if (v['Causa'] && causas.indexOf(v['Causa']) < 0) causas = causas.concat([v['Causa']]);
     h += campoOpciones('Causa', causas, 'Causa o factor desencadenante');
-    h += '<div class="campo"><label for="t-desen">¿Lo desencadenó otro evento?</label><select id="t-desen"><option value="">No</option>' +
-      EVENTOS_ADVERSOS.map(function (fe) {
-        return '<optgroup label="' + esc(fe.n) + '">' + fe.t.filter(function (x) { return x.n !== tipo; }).map(function (x) {
-          return '<option value="' + esc(x.n) + '"' + (v['Evento Desencadenante'] === x.n ? ' selected' : '') + '>' + esc(x.id + ' ' + x.n) + '</option>';
-        }).join('') + '</optgroup>';
-      }).join('') + '</select></div>';
+    var td = Eventos.porNombre(v['Evento Desencadenante']);
+    h += '<div id="cDesen">' + desplegable('t-desen', '', '¿Lo desencadenó otro evento?', false, td ? { t: td.n, cod: td.id, col: td.fen.col } : null, false, 'No', v['Evento Desencadenante'] || '') + '</div>';
     h += (Eventos.conAgua(f.valores['Tipo de Evento']) ?
       campoOpciones('Nivel del Agua', CATALOGOS['Nivel del Agua'], 'Nivel del agua', { una: true }) +
       campoOpciones('Tendencia del Agua', CATALOGOS['Tendencia del Agua'], 'Tendencia del agua') : '') +
@@ -1590,7 +1611,19 @@
     enlazarTexto(cuerpo);
     $('#t-focu').onchange = function () { cambiar('Fecha Ocurrencia', this.value); };
     $('#t-haprox').onchange = function () { cambiar('Hora Aproximada', this.checked ? 'Sí' : ''); };
-    $('#t-desen').onchange = function () { cambiar('Evento Desencadenante', this.value); };
+    function enlazarDesen() {
+      $('#t-desen').onclick = function () {
+        abrirOpciones('¿Lo desencadenó otro evento?', [{ n: null, col: '#4a5a70', ops: [{ v: '', t: 'No' }] }].concat(EVENTOS_ADVERSOS.map(function (fe) {
+          return { n: fe.n, col: fe.col, ops: fe.t.filter(function (x) { return x.n !== tipo; }).map(function (x) { return { v: x.n, t: x.n, cod: x.id }; }) };
+        })), v['Evento Desencadenante'] || '', function (x) {
+          cambiar('Evento Desencadenante', x);
+          var e = Eventos.porNombre(x);
+          $('#cDesen').innerHTML = desplegable('t-desen', '', '¿Lo desencadenó otro evento?', false, e ? { t: e.n, cod: e.id, col: e.fen.col } : null, false, 'No', x);
+          enlazarDesen();
+        });
+      };
+    }
+    enlazarDesen();
   }
 
   // ---------------- Paso 3: Caracterización técnica de la amenaza ----------------
