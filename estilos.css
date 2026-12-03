@@ -292,3 +292,9 @@ table.resumen td { border-bottom: 1px solid #e3e7ec; padding: 6px 4px; vertical-
   @page { size: A4; margin: 14mm; }
 }
 
+/* Perfil del especialista y fecha de ocurrencia */
+.fila-dos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fila-dos .campo { margin-bottom: 0; }
+label.check { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-weight: 500; }
+label.check input { width: 22px; height: 22px; }
+input[type=datetime-local] { width: 100%; min-height: var(--toque, 48px); padding: 10px 12px; border: 2px solid var(--linea, #d6d9de); border-radius: var(--radio, 10px); font-size: 16px; background: #fff; }

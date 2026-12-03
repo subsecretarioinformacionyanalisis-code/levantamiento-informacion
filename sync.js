@@ -44,6 +44,7 @@ var Sync = (function () {
     v.evento_vinculado = f.evento_vinculado || '';
     v.fotos_declaradas = f.fotos_declaradas || 0;
     v.autor = f.autor;
+    v.codigo_reporte = f.codigo_reporte || '';
     v.version_app = CONFIG.VERSION;
     return v;
   }

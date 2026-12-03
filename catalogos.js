@@ -17,6 +17,12 @@ var CATALOGOS = {
   'Necesidades Inmediatas': ['Agua para consumo', 'Alimentos', 'Kits de higiene', 'Kits de limpieza',
                              'Alojamiento temporal', 'Colchones y cobijas', 'Bombas de achique',
                              'Maquinaria', 'Atención de salud', 'Ninguna'],
+  'Recomendación Inmediata': ['Evacuación', 'Restricción de paso o de uso', 'Monitoreo', 'Obras de emergencia', 'Sin acción inmediata'],
+  'Posible Incremento': ['Sí', 'No', 'No se puede determinar'],
+  'Cargo': ['Subsecretario/a', 'Director/a', 'Analista', 'Técnico/a'],
+  'Abreviatura': ['Ing.', 'Arq.', 'Mgs.', 'Dr.', 'Dra.', 'Lcdo.', 'Lcda.', 'Tlgo.', 'Tlga.'],
+  'Título Profesional': ['Ingeniero/a geólogo/a', 'Ingeniero/a civil', 'Ingeniero/a hidráulico/a', 'Ingeniero/a ambiental', 'Ingeniero/a forestal',
+                         'Ingeniero/a agrónomo/a', 'Ingeniero/a geógrafo/a', 'Arquitecto/a', 'Geógrafo/a', 'Biólogo/a'],
   'Etiqueta Foto': ['Vista general', 'Viviendas', 'Vía', 'Servicios', 'Albergue'],
   'Tipo Geometría': ['Zona afectada', 'Tramo de vía', 'Cauce desbordado', 'Otra línea', 'Punto crítico'],
   // Qué es una línea dibujada: el nombre en pantalla y el tipo que se guarda

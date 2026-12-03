@@ -79,12 +79,14 @@
   var LISTAS = ['Origen', 'Nivel del Agua', 'Tendencia del Agua', 'Estado del Evento', 'Solicitud de Cierre',
     'Hay Personas Afectadas', 'Hay Viviendas Afectadas', 'Descripción de la Afectación', 'Hay Infraestructura Esencial Afectada', 'Otra Infraestructura Afectada',
     'Agua Potable', 'Alcantarillado o Pozos Sépticos', 'Energía Eléctrica', 'Telefonía e Internet', 'Vía de Acceso',
-    'Funcionamiento Edificaciones Públicas', 'Funcionamiento Muelles', 'Justificación de Baja', 'Provincia', 'Código Parroquia', 'Cantón', 'Parroquia', 'Sector', 'Descripción', 'Tipo de Evento', 'Subtipo'];
+    'Funcionamiento Edificaciones Públicas', 'Funcionamiento Muelles', 'Justificación de Baja', 'Provincia', 'Código Parroquia', 'Cantón', 'Parroquia', 'Sector', 'Descripción', 'Tipo de Evento', 'Subtipo',
+    'Fecha Ocurrencia', 'Hora Aproximada', 'Causa', 'Evento Desencadenante', 'Posible Incremento', 'Conclusiones', 'Recomendaciones'];
   var CIFRAS = Object.keys(ETIQUETAS);
-  var MULTI = ['Grupos Prioritarios', 'Necesidades Inmediatas', 'Infraestructura Esencial Afectada'];
+  var MULTI = ['Grupos Prioritarios', 'Necesidades Inmediatas', 'Infraestructura Esencial Afectada', 'Recomendación Inmediata'];
   LISTAS.forEach(function (k) { VACIO[k] = ''; });
   CIFRAS.forEach(function (k) { VACIO[k] = ''; });
   MULTI.forEach(function (k) { VACIO[k] = []; });
+  VACIO['Caracterización Técnica'] = {};
 
   function cargarDatos() {
     return Promise.all([DB.kvGet('sesion'), DB.kvGet('eventos'), DB.kvGet('eventosHora'), DB.todos('fichas'), DB.kvGet('authError')]).then(function (r) {
@@ -278,7 +280,7 @@
   function tratarAcceso(r, correo, secreto) {
     if (!r.ok) throw new Error(r.error);
     if (r.estado === 'HABILITADO') {
-      var ses = { tipo: 'usuario', codigo: r.correo, correo: r.correo, nombre: r.nombre, token: r.token };
+      var ses = { tipo: 'usuario', codigo: r.correo, correo: r.correo, nombre: r.nombre, token: r.token, perfil: r.perfil || null };
       return recordarAcceso(r.correo, secreto, ses).then(function () { return entrarCon(ses); });
     }
     if (r.estado === 'PENDIENTE_VERIFICACION') return vistaCodigo(correo, 'verificar', r.mensaje);
@@ -306,7 +308,7 @@
           '<p style="text-align:center"><button class="btn chico" id="admin" style="border:0;margin:auto">Ingresar con código de administrador</button></p>';
       } else if (pestana === 'registro') {
         cuerpo = '<div class="tarjeta"><p class="muted">Con correo institucional (@gestionderiesgos.gob.ec) el acceso es inmediato al verificar el correo. Con otro correo, el administrador debe aprobarlo.</p>' +
-          campoAcc('nombre', 'Nombres y apellidos', 'text', 'autocomplete="name"') +
+          camposPerfil(null) +
           campoAcc('correo', 'Correo electrónico', 'email', 'autocomplete="email" inputmode="email"') +
           campoAcc('inst', 'Institución', 'text', 'placeholder="Ej.: SNGR, GAD Santa Cruz, Cuerpo de Bomberos"') +
           campoAcc('clave', 'Clave (mínimo 8 caracteres)', 'password', 'autocomplete="new-password"') +
@@ -334,8 +336,9 @@
         };
       } else if (pestana === 'registro') {
         go.onclick = function () {
-          var d = { nombre: $('#nombre').value.trim(), correo: $('#correo').value.trim(), institucion: $('#inst').value.trim(), clave: $('#clave').value };
-          if (!d.nombre || !d.correo || !d.institucion || !d.clave) return msgAcc('Complete todos los campos.');
+          var pf = leerPerfil(); if (pf.error) return msgAcc(esc(pf.error));
+          var d = Object.assign(pf.perfil, { correo: $('#correo').value.trim(), institucion: $('#inst').value.trim(), clave: $('#clave').value });
+          if (!d.correo || !d.institucion || !d.clave) return msgAcc('Complete todos los campos.');
           if (d.clave.length < 8) return msgAcc('La clave debe tener al menos 8 caracteres.');
           if (d.clave !== $('#clave2').value) return msgAcc('Las claves no coinciden.');
           if (sinSenal()) return;
@@ -347,6 +350,59 @@
         };
       }
     });
+  }
+
+  // ----------------------------------------------------------------
+  // Perfil del especialista: sale en el encabezado y la firma del reporte inicial
+  // ----------------------------------------------------------------
+  function camposPerfil(p) {
+    p = p || {};
+    var opc = function (lista, val, vacio) { return (vacio ? '<option value="">' + vacio + '</option>' : '') + lista.map(function (o) { return '<option' + (o === val ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join(''); };
+    return '<div class="fila-dos">' + campoAcc('pNom', 'Nombres', 'text', 'autocomplete="given-name" value="' + esc(p.nombres || '') + '"') +
+      campoAcc('pApe', 'Apellidos', 'text', 'autocomplete="family-name" value="' + esc(p.apellidos || '') + '"') + '</div>' +
+      '<div class="campo"><label for="pCargo">Cargo</label><select id="pCargo">' + opc(CATALOGOS['Cargo'], p.cargo, 'Elija su cargo') + '</select></div>' +
+      '<div class="campo"><label for="pTit">Título profesional</label><input type="text" id="pTit" list="lTit" value="' + esc(p.titulo || '') + '" placeholder="Ej.: Ingeniero geólogo" autocomplete="off">' +
+      '<datalist id="lTit">' + CATALOGOS['Título Profesional'].map(function (o) { return '<option value="' + esc(o) + '">'; }).join('') + '</datalist></div>' +
+      '<div class="campo"><label for="pAbr">Abreviatura para la firma</label><select id="pAbr">' + opc(CATALOGOS['Abreviatura'], p.abreviatura, 'Sin abreviatura') + '</select></div>';
+  }
+  function leerPerfil() {
+    var p = { nombres: $('#pNom').value.trim(), apellidos: $('#pApe').value.trim(), cargo: $('#pCargo').value, titulo: $('#pTit').value.trim(), abreviatura: $('#pAbr').value };
+    if (p.nombres.length < 2) return { error: 'Ingrese sus nombres.' };
+    if (p.apellidos.length < 2) return { error: 'Ingrese sus apellidos.' };
+    if (!p.cargo) return { error: 'Elija su cargo.' };
+    if (p.titulo.length < 3) return { error: 'Ingrese su título profesional.' };
+    return { perfil: p };
+  }
+  function perfilCompleto() { return esAdmin() || !!(S.sesion && S.sesion.perfil && S.sesion.perfil.completo); }
+  // Sesiones abiertas antes de la versión 2.6: se consulta el perfil al servidor
+  function consultarPerfil() {
+    if (esAdmin() || !S.sesion || S.sesion.perfil || S.perfilConsultado || !navigator.onLine) return Promise.resolve(false);
+    S.perfilConsultado = true;
+    return Sync.post(Sync.cred(S.sesion, { accion: 'validarTecnico' }), 15000).then(function (r) {
+      if (!r || !r.ok || !r.perfil) return false;
+      S.sesion.perfil = r.perfil; return guardarSesion().then(function () { return true; });
+    }).catch(function () { return false; });
+  }
+  function guardarSesion() {
+    return DB.kvSet('sesion', S.sesion).then(function () { return DB.kvGet(claveLocal(S.sesion.correo)); }).then(function (reg) {
+      if (reg) { reg.sesion = Object.assign({}, reg.sesion, { nombre: S.sesion.nombre, perfil: S.sesion.perfil }); return DB.kvSet(claveLocal(S.sesion.correo), reg); }
+    });
+  }
+  function vistaPerfil(despues) {
+    limpiarVista(); titulo('Mi perfil', vistaInicio);
+    $('#vista').innerHTML = '<div class="aviso info">Estos datos salen en el encabezado y la firma del reporte inicial. El código del reporte usa sus iniciales.</div>' +
+      '<div class="tarjeta">' + camposPerfil(S.sesion.perfil) + '<button class="btn primario" id="go">Guardar perfil</button></div><div id="msg"></div>';
+    $('#go').onclick = function () {
+      var pf = leerPerfil(); if (pf.error) return msgAcc(esc(pf.error));
+      if (sinSenal()) return;
+      ocupado($('#go'), true);
+      Sync.post(Sync.cred(S.sesion, { accion: 'actualizarPerfil', perfil: pf.perfil }), 20000).then(function (r) {
+        if (!r.ok) throw new Error(r.error);
+        S.sesion.perfil = r.perfil; S.sesion.nombre = r.nombre;
+        return guardarSesion();
+      }).then(function () { toast('Perfil guardado'); if (despues) despues(); else vistaInicio(); })
+        .catch(function (e) { ocupado($('#go'), false); msgAcc(esc(e.message)); });
+    };
   }
 
   // Código único de administrador: todos los permisos
@@ -424,6 +480,7 @@
     var rechazos = S.eventos.filter(function (e) { return e.cierre === 'RECHAZADO'; });
 
     var h = '';
+    if (!perfilCompleto()) h += '<div class="aviso alerta">Complete su perfil de especialista: nombres, cargo y título salen en el reporte inicial.<button class="btn chico" data-ir="perfil">Completar perfil</button></div>';
     if (S.authError) h += '<div class="aviso error">' + esc(S.authError) + ' Sus fichas siguen guardadas en el teléfono.<button class="btn chico" id="reIngresar">Volver a ingresar</button></div>';
     if (errs.length) h += '<div class="aviso error">' + errs.length + ' ficha(s) con error que requieren su revisión.<button class="btn chico" data-ir="mis">Revisar</button></div>';
     if (borrViejo) h += '<div class="aviso alerta">Tiene borradores sin enviar desde hace más de ' + CONFIG.BORRADOR_RECORDATORIO_H + ' hora. Esa información no llega al COE hasta que la envíe.<button class="btn chico" data-ir="mis">Ver borradores</button></div>';
@@ -445,11 +502,17 @@
       '<div class="tarjeta" style="margin-top:14px"><h2>Herramientas</h2>' +
       '<button class="btn" data-ir="mapaoff">Preparar mapa sin conexión</button>' +
       '<button class="btn" data-ir="respaldo">Respaldo entre teléfonos</button>' +
+      (esAdmin() ? '' : '<button class="btn" data-ir="perfil">Mi perfil</button>') +
       '<p class="muted" style="margin-top:12px">Sesión: <b>' + esc(S.sesion.nombre || '') + '</b> (' + esc(S.sesion.codigo) + ')</p>' +
       '<button class="btn peligro chico" id="salir">Cerrar sesión</button></div>';
     $('#vista').innerHTML = h;
 
-    $('#nuevo').onclick = function () { nuevaFicha('INICIAL'); };
+    $('#nuevo').onclick = function () {
+      if (perfilCompleto()) return nuevaFicha('INICIAL');
+      toast('Antes de registrar, complete su perfil');
+      vistaPerfil(function () { nuevaFicha('INICIAL'); });
+    };
+    consultarPerfil().then(function (cambio) { if (cambio && vistaActual === 'inicio') vistaInicio(); });
     if ($('#reIngresar')) $('#reIngresar').onclick = function () { DB.kvSet('sesion', null).then(function () { S.sesion = null; vistaAcceso('ingresar'); }); };
     $('#actualizar').onclick = vistaElegirEvento;
     $('#enviarYa').onclick = function () { enviarAhora(); };
@@ -465,7 +528,7 @@
       b.onclick = function () {
         var d = b.getAttribute('data-ir');
         if (d === 'mis') vistaMisFichas(); else if (d === 'respaldo') vistaRespaldo(); else if (d === 'mapaoff') vistaMapaOffline();
-        else if (d === 'todas') vistaTodasFichas(); else if (d === 'reportes') vistaReportes();
+        else if (d === 'todas') vistaTodasFichas(); else if (d === 'reportes') vistaReportes(); else if (d === 'perfil') vistaPerfil();
       };
     });
     actualizarConexion();
@@ -790,6 +853,7 @@
       id_evento: f.id_evento_servidor || f.id_evento, tipo_evento: v['Tipo de Evento'] || 'Inundación', subtipo: v['Subtipo'] || '', provincia: v['Provincia'], canton: v['Cantón'], parroquia: v['Parroquia'],
       cod_parroquia: v['Código Parroquia'], sector: v['Sector'], lat: u.lat, lon: u.lon, metodo: u.metodo, precision: u.precision, estado: v['Estado del Evento'],
       ultima_obs: f.fecha_observacion, fecha_registro: f.tipo === 'INICIAL' ? f.fecha_observacion : '', tecnico_ultima: f.autor, valores: v, visitas: [],
+      especialista: f.especialista || (f.autor === S.sesion.codigo && S.sesion.perfil && S.sesion.perfil.completo ? S.sesion.perfil : null), codigo_reporte: f.codigo_reporte || '',
       geometrias: (f.geometrias || []).filter(function (g) { return g.tipo !== 'Línea'; }).map(function (g) {
         var x = geomAServidor(g), fm = formaGeo(g.tipo);
         x.area_m2 = fm === 'poligono' ? Math.round(areaM2(g.coordenadas)) : ''; x.longitud_m = fm === 'linea' ? Math.round(longitud(g.coordenadas)) : ''; x.visita = f.id_visita;
@@ -803,12 +867,24 @@
       id_evento: a.id_evento, tipo_evento: a._tipo, evento: a._evento, fenomeno: a._fen, tipo_ficha: tipoFicha, aviso: aviso, provincia: a.provincia, canton: a.canton, parroquia: a.parroquia, cod: a.cod_parroquia,
       sector: a.sector, lat: Number(a.lat), lon: Number(a.lon), metodo: a.metodo, precision: a.precision, fecha: fechaCompleta(a.ultima_obs), tecnico: a.tecnico_ultima,
       v: Object.assign({}, a.valores || {}, { 'Estado del Evento': a._estado }), hayP: a._hp, hayV: a._hv, fotos: fotos || [],
+      subtipo: a._subtipo, especialista: a.especialista || null, codigo: a.codigo_reporte || '', inspeccion: fechaCompleta(a.ultima_obs),
+      ocurrencia: a.valores && a.valores['Fecha Ocurrencia'] ? fechaCompleta(a.valores['Fecha Ocurrencia'] + ':00-05:00') + (a.valores['Hora Aproximada'] === 'Sí' ? ' (hora aproximada)' : '') : '',
+      caract: caractReporte(a._tipo, (a.valores || {})['Caracterización Técnica']), areaHa: a._area ? a._area / 10000 : 0,
       geoms: (a.geometrias || []).map(function (g) {
         var t = grupoGeo(g.tipo);
         return { tipo: t, geojson: g.geojson, nombre: nombreGeo(t), detalle: g.detalle || '', nota: g.nota || '',
           medida: g.area_m2 ? 'Área ' + Math.round(g.area_m2).toLocaleString('es') + ' m2 (' + (g.area_m2 / 10000).toFixed(2).replace('.', ',') + ' ha)' : g.longitud_m ? 'Longitud ' + metros(Number(g.longitud_m)) : '' };
       })
     };
+  }
+  // Variables técnicas con valor, en el orden del catálogo, más el volumen estimado de un movimiento en masa
+  function caractReporte(tipo, c) {
+    if (!c || typeof c !== 'object') return [];
+    var filas = [];
+    Variables.de(tipo, c).forEach(function (x) { var t = Variables.texto(x, x.t === 'multi' ? comoLista(c[x.k]) : c[x.k]); if (t) filas.push([x.k, t]); });
+    var L = Number(c['Longitud']), A = Number(c['Ancho']), D = Number(c['Profundidad estimada de la superficie de falla']);
+    if (L > 0 && A > 0 && D > 0) filas.push(['Volumen estimado (elipsoide: 0,52 × L × A × D)', String(Math.round(Math.PI / 6 * L * A * D)).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' m³']);
+    return filas;
   }
   // Fecha con año y hora local de Ecuador, para los reportes
   function fechaCompleta(x) {
@@ -821,8 +897,84 @@
 
   // Imagen del mapa para el reporte: mapa base SNGR (datos de OpenStreetMap) con el sitio y la afectación encima.
   // Usa las teselas descargadas en el teléfono o, con señal, las del servidor. Si no hay mapa, devuelve null.
-  function imagenMapaReporte(d) {
-    var ANCHO = 1500, ALTO = 760;
+  // Teselas de OpenStreetMap compuestas en un lienzo (con señal), con la afectación encima
+  function imagenOSM(d, ANCHO, ALTO) {
+    var pts = puntosReporte(d);
+    function px(lat, lon, z) { var n = 256 * Math.pow(2, z), r = lat * Math.PI / 180; return [(lon + 180) / 360 * n, (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n]; }
+    var z = 18, lat0 = d.lat;
+    var la = pts.map(function (p) { return p[0]; }), lo = pts.map(function (p) { return p[1]; });
+    var b = [Math.min.apply(null, la), Math.min.apply(null, lo), Math.max.apply(null, la), Math.max.apply(null, lo)];
+    for (; z > 3; z--) {
+      var a = px(b[2], b[1], z), c = px(b[0], b[3], z);
+      if ((c[0] - a[0]) * 1.4 <= ANCHO && (c[1] - a[1]) * 1.4 <= ALTO && z <= 17) break;
+    }
+    var cen = px((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, z), x0 = cen[0] - ANCHO / 2, y0 = cen[1] - ALTO / 2;
+    var tx0 = Math.floor(x0 / 256), ty0 = Math.floor(y0 / 256), tx1 = Math.floor((x0 + ANCHO) / 256), ty1 = Math.floor((y0 + ALTO) / 256);
+    var cv = document.createElement('canvas'); cv.width = ANCHO; cv.height = ALTO;
+    var g = cv.getContext('2d'); g.fillStyle = '#f2efe9'; g.fillRect(0, 0, ANCHO, ALTO);
+    var lista = [];
+    for (var tx = tx0; tx <= tx1; tx++) for (var ty = ty0; ty <= ty1; ty++) lista.push([tx, ty]);
+    var cargadas = 0;
+    return Promise.all(lista.map(function (t) {
+      return new Promise(function (ok) {
+        var img = new Image(), fin = setTimeout(function () { ok(); }, 10000);
+        img.crossOrigin = 'anonymous';
+        img.onload = function () { clearTimeout(fin); try { g.drawImage(img, t[0] * 256 - x0, t[1] * 256 - y0, 256, 256); cargadas++; } catch (e) {} ok(); };
+        img.onerror = function () { clearTimeout(fin); ok(); };
+        img.src = 'https://tile.openstreetmap.org/' + z + '/' + t[0] + '/' + t[1] + '.png';
+      });
+    })).then(function () {
+      if (cargadas < lista.length * 0.6) return null;
+      var P = function (lat, lon) { var q = px(lat, lon, z); return [q[0] - x0, q[1] - y0]; };
+      dibujarAfectacion(g, d, P, 156543.03392 * Math.cos(lat0 * Math.PI / 180) / Math.pow(2, z), ANCHO, ALTO, '© colaboradores de OpenStreetMap');
+      try { return { datos: cv.toDataURL('image/jpeg', 0.88), w: ANCHO, h: ALTO }; } catch (e) { return null; }
+    });
+  }
+  function puntosReporte(d) {
+    var pts = [[d.lat, d.lon]];
+    d.geoms.forEach(function (g) { var gj = g.geojson, cs = gj.type === 'Polygon' ? gj.coordinates[0] : gj.type === 'LineString' ? gj.coordinates : [gj.coordinates]; cs.forEach(function (c) { pts.push([c[1], c[0]]); }); });
+    return pts;
+  }
+  // Área afectada, líneas, puntos críticos, sitio, escala gráfica, norte y atribución sobre el mapa de fondo
+  function dibujarAfectacion(g, d, P, mpp, ANCHO, ALTO, atrib) {
+    var k = Math.max(0.6, Math.min(1.3, ANCHO / 1200));
+    g.lineJoin = 'round'; g.lineCap = 'round';
+    d.geoms.forEach(function (gm) {
+      var gj = gm.geojson;
+      g.setLineDash([]);
+      if (gj.type === 'Polygon') {
+        g.beginPath(); gj.coordinates[0].forEach(function (c, i) { var p = P(c[1], c[0]); if (i) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); }); g.closePath();
+        g.fillStyle = 'rgba(214,40,40,0.25)'; g.fill(); g.strokeStyle = '#C00000'; g.lineWidth = 4 * k; g.stroke();
+      } else if (gj.type === 'LineString') {
+        g.beginPath(); gj.coordinates.forEach(function (c, i) { var p = P(c[1], c[0]); if (i) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); });
+        g.strokeStyle = '#ffffff'; g.lineWidth = 11 * k; g.stroke();
+        g.strokeStyle = gm.tipo === 'Cauce desbordado' ? '#1f77b4' : '#2F338F'; g.lineWidth = 7 * k;
+        if (gm.tipo === 'Cauce desbordado') g.setLineDash([22 * k, 14 * k]); if (gm.tipo === 'Otra línea') g.setLineDash([6 * k, 10 * k]);
+        g.stroke(); g.setLineDash([]);
+      } else {
+        var q = P(gj.coordinates[1], gj.coordinates[0]), r = 13 * k;
+        g.beginPath(); g.moveTo(q[0], q[1] - r); g.lineTo(q[0] + r, q[1]); g.lineTo(q[0], q[1] + r); g.lineTo(q[0] - r, q[1]); g.closePath();
+        g.fillStyle = '#2F338F'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 3 * k; g.stroke();
+      }
+    });
+    var s = P(d.lat, d.lon), m = k;
+    g.beginPath(); g.moveTo(s[0], s[1]); g.bezierCurveTo(s[0] - 9 * m, s[1] - 18 * m, s[0] - 22 * m, s[1] - 26 * m, s[0] - 22 * m, s[1] - 42 * m); g.arc(s[0], s[1] - 42 * m, 22 * m, Math.PI, 0); g.bezierCurveTo(s[0] + 22 * m, s[1] - 26 * m, s[0] + 9 * m, s[1] - 18 * m, s[0], s[1]); g.closePath();
+    g.fillStyle = '#D62828'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 4 * m; g.stroke();
+    g.beginPath(); g.arc(s[0], s[1] - 42 * m, 8 * m, 0, 2 * Math.PI); g.fillStyle = '#fff'; g.fill();
+    var largo = 10; [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000, 10000].forEach(function (o) { if (o / mpp <= ANCHO / 4) largo = o; });
+    var lp = largo / mpp, xa = 24 * k, ya = ALTO - 28 * k;
+    g.fillStyle = 'rgba(255,255,255,0.88)'; g.fillRect(xa - 10 * k, ya - 36 * k, lp + 20 * k, 48 * k);
+    g.strokeStyle = '#111'; g.lineWidth = 4 * k; g.beginPath(); g.moveTo(xa, ya - 9 * k); g.lineTo(xa, ya); g.lineTo(xa + lp, ya); g.lineTo(xa + lp, ya - 9 * k); g.stroke();
+    g.fillStyle = '#111'; g.font = 'bold ' + Math.round(22 * k) + 'px sans-serif'; g.textAlign = 'center'; g.fillText(largo >= 1000 ? largo / 1000 + ' km' : largo + ' m', xa + lp / 2, ya - 14 * k);
+    g.fillStyle = 'rgba(255,255,255,0.88)'; g.fillRect(ANCHO - 62 * k, 12 * k, 50 * k, 72 * k);
+    g.fillStyle = '#2F338F'; g.beginPath(); g.moveTo(ANCHO - 37 * k, 20 * k); g.lineTo(ANCHO - 51 * k, 54 * k); g.lineTo(ANCHO - 23 * k, 54 * k); g.closePath(); g.fill();
+    g.font = 'bold ' + Math.round(22 * k) + 'px sans-serif'; g.fillText('N', ANCHO - 37 * k, 76 * k);
+    g.font = Math.round(16 * k) + 'px sans-serif'; var aw = g.measureText(atrib).width;
+    g.fillStyle = 'rgba(255,255,255,0.88)'; g.fillRect(ANCHO - aw - 16 * k, ALTO - 26 * k, aw + 16 * k, 26 * k);
+    g.fillStyle = '#333'; g.textAlign = 'right'; g.fillText(atrib, ANCHO - 8 * k, ALTO - 8 * k);
+  }
+  function imagenMapaReporte(d, ANCHO, ALTO) {
+    ANCHO = ANCHO || 1500; ALTO = ALTO || 760;
     var pts = [[d.lat, d.lon]];
     d.geoms.forEach(function (g) { var gj = g.geojson, cs = gj.type === 'Polygon' ? gj.coordinates[0] : gj.type === 'LineString' ? gj.coordinates : [gj.coordinates]; cs.forEach(function (c) { pts.push([c[1], c[0]]); }); });
     var div = document.createElement('div');
@@ -857,50 +1009,17 @@
       });
       if (!dib) return null;
       var P = function (lat, lon) { var p = mapa.latLngToContainerPoint([lat, lon]); return [p.x, p.y]; };
-      g.lineJoin = 'round'; g.lineCap = 'round';
-      d.geoms.forEach(function (gm) {
-        var gj = gm.geojson;
-        g.setLineDash([]);
-        if (gj.type === 'Polygon') {
-          g.beginPath(); gj.coordinates[0].forEach(function (c, i) { var p = P(c[1], c[0]); if (i) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); }); g.closePath();
-          g.fillStyle = 'rgba(1,50,84,0.28)'; g.fill(); g.strokeStyle = '#013254'; g.lineWidth = 5; g.stroke();
-        } else if (gj.type === 'LineString') {
-          g.beginPath(); gj.coordinates.forEach(function (c, i) { var p = P(c[1], c[0]); if (i) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); });
-          g.strokeStyle = '#ffffff'; g.lineWidth = 13; g.stroke();
-          g.strokeStyle = gm.tipo === 'Cauce desbordado' ? '#1f77b4' : '#013254'; g.lineWidth = 8;
-          if (gm.tipo === 'Cauce desbordado') g.setLineDash([26, 16]); if (gm.tipo === 'Otra línea') g.setLineDash([6, 12]);
-          g.stroke(); g.setLineDash([]);
-        } else {
-          var q = P(gj.coordinates[1], gj.coordinates[0]);
-          g.beginPath(); g.moveTo(q[0], q[1] - 15); g.lineTo(q[0] + 15, q[1]); g.lineTo(q[0], q[1] + 15); g.lineTo(q[0] - 15, q[1]); g.closePath();
-          g.fillStyle = '#013254'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 3; g.stroke();
-        }
-      });
-      // Globito rojo del sitio
-      var s = P(d.lat, d.lon);
-      g.beginPath(); g.moveTo(s[0], s[1]); g.bezierCurveTo(s[0] - 9, s[1] - 18, s[0] - 22, s[1] - 26, s[0] - 22, s[1] - 42); g.arc(s[0], s[1] - 42, 22, Math.PI, 0); g.bezierCurveTo(s[0] + 22, s[1] - 26, s[0] + 9, s[1] - 18, s[0], s[1]); g.closePath();
-      g.fillStyle = '#D62828'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 4; g.stroke();
-      g.beginPath(); g.arc(s[0], s[1] - 42, 8, 0, 2 * Math.PI); g.fillStyle = '#fff'; g.fill();
-      // Escala gráfica
       var mpp = mapa.containerPointToLatLng([0, ALTO / 2]).distanceTo(mapa.containerPointToLatLng([100, ALTO / 2])) / 100;
-      var largo = 10; [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000, 10000].forEach(function (o) { if (o / mpp <= ANCHO / 5) largo = o; });
-      var lp = largo / mpp, x0 = 30, y0 = ALTO - 34;
-      g.fillStyle = 'rgba(255,255,255,0.85)'; g.fillRect(x0 - 12, y0 - 40, lp + 24, 56);
-      g.strokeStyle = '#111'; g.lineWidth = 5; g.beginPath(); g.moveTo(x0, y0 - 10); g.lineTo(x0, y0); g.lineTo(x0 + lp, y0); g.lineTo(x0 + lp, y0 - 10); g.stroke();
-      g.fillStyle = '#111'; g.font = 'bold 26px sans-serif'; g.textAlign = 'center'; g.fillText(largo >= 1000 ? largo / 1000 + ' km' : largo + ' m', x0 + lp / 2, y0 - 16);
-      // Norte
-      g.fillStyle = 'rgba(255,255,255,0.85)'; g.fillRect(ANCHO - 70, 14, 56, 82);
-      g.fillStyle = '#013254'; g.beginPath(); g.moveTo(ANCHO - 42, 24); g.lineTo(ANCHO - 58, 62); g.lineTo(ANCHO - 26, 62); g.closePath(); g.fill();
-      g.font = 'bold 26px sans-serif'; g.fillText('N', ANCHO - 42, 88);
-      // Atribución
-      var at = 'Mapa base SNGR · datos © colaboradores de OpenStreetMap';
-      g.font = '20px sans-serif'; var aw = g.measureText(at).width;
-      g.fillStyle = 'rgba(255,255,255,0.85)'; g.fillRect(ANCHO - aw - 24, ALTO - 34, aw + 24, 34);
-      g.fillStyle = '#333'; g.textAlign = 'right'; g.fillText(at, ANCHO - 12, ALTO - 10);
+      dibujarAfectacion(g, d, P, mpp, ANCHO, ALTO, 'Mapa base SNGR · datos © colaboradores de OpenStreetMap');
       return { datos: cv.toDataURL('image/jpeg', 0.85), w: ANCHO, h: ALTO };
     }
   }
-  function conMapa(d) { return imagenMapaReporte(d).then(function (m) { d.mapa = m; return d; }).catch(function () { return d; }); }
+  // Mapa del reporte inicial (vertical): OpenStreetMap con señal; sin señal, el mapa base SNGR descargado; si no hay, croquis
+  function conMapa(d) {
+    var W = 640, H = 720;
+    var osm = navigator.onLine ? imagenOSM(d, W, H).catch(function () { return null; }) : Promise.resolve(null);
+    return osm.then(function (m) { return m || imagenMapaReporte(d, W, H); }).then(function (m) { d.mapa = m; return d; }).catch(function () { return d; });
+  }
   function nombreArchivo(base, id, ext) { return base + '_' + String(id).replace(/[^A-Za-z0-9-]/g, '') + '_' + sello() + '.' + ext; }
   // PDF de una ficha del teléfono (antes o después de enviarla)
   function pdfDeFicha(f) {
@@ -909,8 +1028,8 @@
     DB.porIndice('fotos', 'id_visita', f.id_visita).then(function (fs) {
       var tipo = f.tipo === 'INICIAL' ? 'Registro inicial' : f.tipo === 'ACTUALIZACION' ? 'Actualización' : 'Corrección';
       var aviso = f.estado === 'enviada' ? '' : 'Ficha aún no enviada al servidor (' + ({ borrador: 'borrador', pendiente: 'pendiente de envío', error: 'con error' }[f.estado] || f.estado) + ').';
-      return conMapa(datosReporte(eventoDeFicha(f), fs.filter(function (x) { return x.blob; }), tipo, aviso)).then(ReportePDF.ficha);
-    }).then(function (b) { ofrecerArchivo(b, nombreArchivo('Reporte', f.id_evento, 'pdf'), 'Reporte de la ficha'); })
+      return conMapa(datosReporte(eventoDeFicha(f), fs.filter(function (x) { return x.blob; }), tipo, aviso)).then(ReportePDF.inicial);
+    }).then(function (b) { ofrecerArchivo(b, (f.codigo_reporte || nombreArchivo('Reporte', f.id_evento, '')).replace(/\.$/, '') + '.pdf', 'Reporte inicial'); })
       .catch(function (e) { toast('No se pudo generar el reporte: ' + e.message); });
   }
   function shpDeFicha(f) {
@@ -919,8 +1038,8 @@
   }
   function pdfDeEvento(e) {
     toast('Generando el reporte…', 1500);
-    conMapa(datosReporte(e, [], 'Situación según la última visita', 'Las fotos de este evento están en la carpeta de Drive del registro.')).then(ReportePDF.ficha)
-      .then(function (b) { ofrecerArchivo(b, nombreArchivo('Reporte', e.id_evento, 'pdf'), 'Reporte del evento'); })
+    conMapa(datosReporte(e, [], 'Situación según la última visita', 'Las fotos de este evento están en la carpeta de Drive del registro.')).then(ReportePDF.inicial)
+      .then(function (b) { ofrecerArchivo(b, e.codigo_reporte ? e.codigo_reporte + '.pdf' : nombreArchivo('Reporte', e.id_evento, 'pdf'), 'Reporte del evento'); })
       .catch(function (x) { toast('No se pudo generar el reporte: ' + x.message); });
   }
   function shpDeEvento(e) { ofrecerArchivo(capasShp([eventoAdmin(e)]), nombreArchivo('Capas_SHP', e.id_evento, 'zip'), 'Capas SHP del evento'); }
@@ -1000,12 +1119,25 @@
   // ----------------------------------------------------------------
   // Fichas: creación y guardado
   // ----------------------------------------------------------------
+  // Código del reporte: RI, iniciales del primer nombre y del primer apellido, fecha y hora de la inspección
+  function iniciales(p) {
+    var x = function (t) { return String(t || '').trim().charAt(0); };
+    var s = p ? x(p.nombres) + x(p.apellidos) : (esAdmin() ? 'ADM' : String(S.sesion.nombre || '').split(/\s+/).slice(0, 2).map(x).join(''));
+    s = s.toUpperCase().replace(/Ñ/g, '\u0000').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\u0000/g, 'Ñ').replace(/[^A-ZÑ]/g, '');
+    return s || 'X';
+  }
+  function codigoReporte(f) {
+    var d = new Date(new Date(f.fecha_observacion).getTime() - 5 * 3600e3).toISOString();
+    return 'RI-' + iniciales(f.especialista) + '-' + d.slice(0, 10).replace(/-/g, '') + '-' + d.slice(11, 16).replace(':', '');
+  }
   function nuevaFicha(tipo, evento, origen) {
     var f = {
       id_visita: uuid(), tipo: tipo, estado: 'borrador', autor: S.sesion.codigo,
-      creada: ahoraISO(), actualizada: ahoraISO(), fecha_observacion: ahoraISO(), paso: 1, pasos6: true,
-      valores: clon(VACIO), ubicacion: null, geometrias: [], evento_vinculado: '', base: null
+      creada: ahoraISO(), actualizada: ahoraISO(), fecha_observacion: ahoraISO(), paso: 1, pasos6: true, pasos8: true,
+      valores: clon(VACIO), ubicacion: null, geometrias: [], evento_vinculado: '', base: null,
+      especialista: S.sesion.perfil && S.sesion.perfil.completo ? clon(S.sesion.perfil) : null
     };
+    f.codigo_reporte = codigoReporte(f);
     if (tipo === 'INICIAL') {
       f.id_evento = idEvento();
     } else if (tipo === 'ACTUALIZACION') {
@@ -1051,6 +1183,9 @@
     S.ficha = clon(f);
     if (S.ficha.estado === 'pendiente' || S.ficha.estado === 'error') S.ficha.estado = 'borrador'; // sale de la cola mientras se edita
     if (!S.ficha.pasos6) { S.ficha.pasos6 = true; if (S.ficha.paso === 6) S.ficha.paso = 1; else if (S.ficha.paso === 7) S.ficha.paso = 6; }
+    // Versión 2.6: se agregan la caracterización técnica (paso 3) y las conclusiones (paso 7)
+    if (!S.ficha.pasos8) { S.ficha.pasos8 = true; var pa = S.ficha.paso || 1; S.ficha.paso = pa >= 6 ? 8 : pa >= 3 ? pa + 1 : pa; }
+    if (!S.ficha.codigo_reporte && S.ficha.tipo !== 'CORRECCION') { if (!S.ficha.especialista && S.ficha.autor === S.sesion.codigo && S.sesion.perfil && S.sesion.perfil.completo) S.ficha.especialista = clon(S.sesion.perfil); S.ficha.codigo_reporte = codigoReporte(S.ficha); }
     S.paso = Math.min(Math.max(paso || S.ficha.paso || 1, 1), PASOS.length);
     guardar().then(function () { vistaPaso(S.paso); });
   }
@@ -1061,12 +1196,14 @@
   var PASOS = [
     { t: 'Ubicación y áreas afectadas', f: pasoUbicacionZonas },
     { t: 'Evento', f: pasoEvento },
+    { t: 'Caracterización técnica', f: pasoCaracterizacion },
     { t: 'Personas y viviendas', f: pasoPersonas },
     { t: 'Servicios e infraestructura', f: pasoServicios },
     { t: 'Necesidades inmediatas', f: pasoMedios },
+    { t: 'Conclusiones y recomendaciones', f: pasoConclusiones },
     { t: 'Fotos y envío', f: pasoEnvio }
   ];
-  var PASO_ENVIO = 6;
+  var PASO_ENVIO = 8;
   function nombreTipo(f) {
     return f.tipo === 'INICIAL' ? 'Evento nuevo' : f.tipo === 'ACTUALIZACION' ? 'Actualización' : 'Corrección';
   }
@@ -1284,6 +1421,7 @@
       var antes = v['Tipo de Evento'], n = nuevo ? nuevo.n : '';
       if (antes === n) return;
       v['Tipo de Evento'] = n; v['Subtipo'] = '';
+      v['Causa'] = ''; v['Caracterización Técnica'] = {};
       // El origen ya lo indica el subtipo; nivel y tendencia del agua solo en inundación y aluvión
       v['Origen'] = '';
       if (!Eventos.conAgua(n)) { v['Nivel del Agua'] = ''; v['Tendencia del Agua'] = ''; }
@@ -1427,13 +1565,95 @@
 
   // ---------------- Paso 2: Evento ----------------
   function pasoEvento(cuerpo) {
-    var f = S.ficha;
-    var h = (Eventos.conAgua(f.valores['Tipo de Evento']) ?
+    var f = S.ficha, v = f.valores, tipo = v['Tipo de Evento'];
+    var max = new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 16);
+    var h = '<div class="campo"><label for="t-focu">Fecha y hora de ocurrencia' + (f.tipo === 'INICIAL' ? ' <span class="oblig">*</span>' : '') + '</label>' +
+      '<input type="datetime-local" id="t-focu" max="' + max + '" value="' + esc(v['Fecha Ocurrencia'] || '') + '">' +
+      '<label class="check"><input type="checkbox" id="t-haprox"' + (v['Hora Aproximada'] === 'Sí' ? ' checked' : '') + '> Hora aproximada</label></div>';
+    var causas = Variables.causas(tipo);
+    if (v['Causa'] && causas.indexOf(v['Causa']) < 0) causas = causas.concat([v['Causa']]);
+    h += campoOpciones('Causa', causas, 'Causa o factor desencadenante');
+    h += '<div class="campo"><label for="t-desen">¿Lo desencadenó otro evento?</label><select id="t-desen"><option value="">No</option>' +
+      EVENTOS_ADVERSOS.map(function (fe) {
+        return '<optgroup label="' + esc(fe.n) + '">' + fe.t.filter(function (x) { return x.n !== tipo; }).map(function (x) {
+          return '<option value="' + esc(x.n) + '"' + (v['Evento Desencadenante'] === x.n ? ' selected' : '') + '>' + esc(x.id + ' ' + x.n) + '</option>';
+        }).join('') + '</optgroup>';
+      }).join('') + '</select></div>';
+    h += (Eventos.conAgua(f.valores['Tipo de Evento']) ?
       campoOpciones('Nivel del Agua', CATALOGOS['Nivel del Agua'], 'Nivel del agua', { una: true }) +
       campoOpciones('Tendencia del Agua', CATALOGOS['Tendencia del Agua'], 'Tendencia del agua') : '') +
-      campoOpciones('Estado del Evento', CATALOGOS['Estado del Evento'], 'Estado del evento', { oblig: true, info: 'estado' });
-    h += '<div class="campo"><label for="t-desc">Descripción del evento</label><textarea id="t-desc" data-texto="Descripción" placeholder="Qué se observa en el sitio. Puede dictar con el micrófono del teclado.">' + esc(f.valores['Descripción']) + '</textarea></div>';
+      campoOpciones('Estado del Evento', CATALOGOS['Estado del Evento'], 'Estado del evento', { oblig: true, info: 'estado' }) +
+      campoOpciones('Posible Incremento', CATALOGOS['Posible Incremento'], '¿La amenaza puede incrementarse o reactivarse?');
+    h += '<div class="campo"><label for="t-desc">Observaciones de campo</label><textarea id="t-desc" data-texto="Descripción" rows="5" placeholder="Qué observa el especialista en el sitio: rasgos de la amenaza, evidencias y condiciones actuales. Puede dictar con el micrófono del teclado.">' + esc(f.valores['Descripción']) + '</textarea></div>';
     cuerpo.innerHTML = h;
+    enlazarOpciones(cuerpo);
+    enlazarTexto(cuerpo);
+    $('#t-focu').onchange = function () { cambiar('Fecha Ocurrencia', this.value); };
+    $('#t-haprox').onchange = function () { cambiar('Hora Aproximada', this.checked ? 'Sí' : ''); };
+    $('#t-desen').onchange = function () { cambiar('Evento Desencadenante', this.value); };
+  }
+
+  // ---------------- Paso 3: Caracterización técnica de la amenaza ----------------
+  function caracterizacion() {
+    var c = S.ficha.valores['Caracterización Técnica'];
+    if (!c || typeof c !== 'object' || Array.isArray(c)) { c = {}; S.ficha.valores['Caracterización Técnica'] = c; }
+    return c;
+  }
+  function comoLista(x) { return Array.isArray(x) ? x : String(x || '').split('; ').filter(String); }
+  function nCaracterizacion(v) {
+    var c = v['Caracterización Técnica'] || {};
+    return Object.keys(c).filter(function (k) { return c[k] !== '' && c[k] != null && !(Array.isArray(c[k]) && !c[k].length); }).length;
+  }
+  function pasoCaracterizacion(cuerpo) {
+    var tipo = S.ficha.valores['Tipo de Evento'], c = caracterizacion();
+    var vars = Variables.de(tipo, c);
+    if (!vars.length) {
+      cuerpo.innerHTML = '<p class="paso-sub">' + (Variables.grupo(tipo) ? 'Este tipo de evento no tiene variables técnicas: describa lo observado en "Observaciones de campo".' : 'Elija el tipo de evento en el paso 1.') + '</p>';
+      return;
+    }
+    var h = '<p class="paso-sub">Levanta: <b>' + esc(Variables.especialista(tipo)) + '</b>. Deje vacío lo que no pudo medir.</p>';
+    vars.forEach(function (x) {
+      var val = c[x.k];
+      if (x.t === 'lista' || x.t === 'multi') {
+        var sel = x.t === 'multi' ? comoLista(val) : [val];
+        h += '<div class="campo" data-cv="' + esc(x.k) + '" data-ct="' + x.t + '"><div class="etq">' + esc(x.k) + '</div><div class="opciones">' +
+          x.op.map(function (o) { return '<button type="button" class="op' + (sel.indexOf(o) >= 0 ? ' sel' : '') + '" data-v="' + esc(o) + '">' + esc(o) + '</button>'; }).join('') + '</div></div>';
+      } else if (x.t === 'num') {
+        h += '<div class="campo"><label>' + esc(x.k) + ' (' + esc(x.u) + ')</label><input type="number" inputmode="decimal" step="any" min="0" data-cn="' + esc(x.k) + '" value="' + esc(val == null ? '' : val) + '"></div>';
+      } else {
+        h += '<div class="campo"><label>' + esc(x.k) + '</label><input type="text" data-cx="' + esc(x.k) + '" value="' + esc(val || '') + '"></div>';
+      }
+    });
+    cuerpo.innerHTML = h;
+    var dependientes = Variables.grupo(tipo).v.some(function (x) { return x.si; });
+    $$('[data-cv] .op', cuerpo).forEach(function (b) {
+      b.onclick = function () {
+        var cont = b.closest('[data-cv]'), k = cont.getAttribute('data-cv'), o = b.getAttribute('data-v');
+        if (cont.getAttribute('data-ct') === 'multi') {
+          var l = comoLista(c[k]), i = l.indexOf(o);
+          if (i >= 0) l.splice(i, 1); else l.push(o);
+          c[k] = l;
+        } else c[k] = c[k] === o ? '' : o;
+        guardar();
+        if (dependientes) return pasoCaracterizacion(cuerpo);
+        $$('.op', cont).forEach(function (y) { y.classList.toggle('sel', cont.getAttribute('data-ct') === 'multi' ? comoLista(c[k]).indexOf(y.getAttribute('data-v')) >= 0 : y.getAttribute('data-v') === c[k]); });
+      };
+    });
+    $$('[data-cn]', cuerpo).forEach(function (i) {
+      i.oninput = function () { var n = i.value === '' ? '' : Number(i.value); c[i.getAttribute('data-cn')] = isNaN(n) ? '' : n; clearTimeout(i._t); i._t = setTimeout(guardar, 400); };
+    });
+    $$('[data-cx]', cuerpo).forEach(function (i) {
+      i.oninput = function () { c[i.getAttribute('data-cx')] = i.value; clearTimeout(i._t); i._t = setTimeout(guardar, 400); };
+    });
+  }
+
+  // ---------------- Paso 7: Conclusiones y recomendaciones ----------------
+  function pasoConclusiones(cuerpo) {
+    var v = S.ficha.valores;
+    cuerpo.innerHTML = '<p class="paso-sub">Van al reporte inicial. Escriba una conclusión o recomendación por línea.</p>' +
+      '<div class="campo"><label for="t-concl">Conclusiones</label><textarea id="t-concl" data-texto="Conclusiones" rows="6" placeholder="Ej.: El deslizamiento se desarrolló sobre una ladera de pendiente pronunciada…">' + esc(v['Conclusiones'] || '') + '</textarea></div>' +
+      campoMulti('Recomendación Inmediata', CATALOGOS['Recomendación Inmediata'], 'Recomendación técnica inmediata') +
+      '<div class="campo"><label for="t-recom">Recomendaciones técnicas</label><textarea id="t-recom" data-texto="Recomendaciones" rows="6" placeholder="Ej.: Mantener la evacuación de la población del área de influencia…">' + esc(v['Recomendaciones'] || '') + '</textarea></div>';
     enlazarOpciones(cuerpo);
     enlazarTexto(cuerpo);
   }
@@ -1887,10 +2107,11 @@
     if (!v['Estado del Evento']) b.push([2, 'Falta el estado del evento']);
     if (f.geometrias.some(function (g) { return g.tipo === 'Línea'; })) b.push([1, 'Falta indicar qué es una línea dibujada (toque "Nota")']);
     if (f.geometrias.some(function (g) { return formaGeo(g.tipo) === 'punto' && !g.detalle; })) b.push([1, 'Falta indicar qué hay en un punto crítico (toque "Nota")']);
-    if (!v['Hay Personas Afectadas']) b.push([3, 'Falta indicar si hay personas afectadas']);
-    if (!v['Hay Viviendas Afectadas']) b.push([3, 'Falta indicar si hay viviendas afectadas']);
-    if (v['Hay Infraestructura Esencial Afectada'] === 'Sí' && !(v['Infraestructura Esencial Afectada'] || []).length) b.push([4, 'Falta indicar qué infraestructura esencial está afectada']);
-    if ((v['Infraestructura Esencial Afectada'] || []).indexOf('Otros') >= 0 && !String(v['Otra Infraestructura Afectada'] || '').trim()) b.push([4, 'Falta describir la otra infraestructura afectada']);
+    if (f.tipo === 'INICIAL' && !v['Fecha Ocurrencia']) b.push([2, 'Falta la fecha y hora de ocurrencia']);
+    if (!v['Hay Personas Afectadas']) b.push([4, 'Falta indicar si hay personas afectadas']);
+    if (!v['Hay Viviendas Afectadas']) b.push([4, 'Falta indicar si hay viviendas afectadas']);
+    if (v['Hay Infraestructura Esencial Afectada'] === 'Sí' && !(v['Infraestructura Esencial Afectada'] || []).length) b.push([5, 'Falta indicar qué infraestructura esencial está afectada']);
+    if ((v['Infraestructura Esencial Afectada'] || []).indexOf('Otros') >= 0 && !String(v['Otra Infraestructura Afectada'] || '').trim()) b.push([5, 'Falta describir la otra infraestructura afectada']);
     if (f.tipo === 'CORRECCION' && !Object.keys(diferencias()).length && !geometriaCambio()) b.push([1, 'No hay cambios que corregir']);
     return b;
   }
@@ -1898,16 +2119,19 @@
     var f = S.ficha, v = f.valores;
     var bl = bloqueos();
     $('#bloqueos').innerHTML = bl.map(function (x) { return '<div class="aviso error" data-paso="' + x[0] + '" style="cursor:pointer">' + esc(x[1]) + ' ›</div>'; }).join('') +
-      advertencias().map(function (a) { return '<div class="aviso alerta" data-paso="3" style="cursor:pointer">' + esc(a) + '</div>'; }).join('') +
+      advertencias().map(function (a) { return '<div class="aviso alerta" data-paso="4" style="cursor:pointer">' + esc(a) + '</div>'; }).join('') +
       (f.tipo === 'INICIAL' && !f.geometrias.some(function (g) { return formaGeo(g.tipo) === 'poligono'; }) ? '<div class="aviso alerta" data-paso="1" style="cursor:pointer">' + 'No se dibujó ninguna área afectada' + '. Puede enviar igual o volver al mapa ›</div>' : '');
     function fila(et, val, paso) { return '<tr class="ir" data-paso="' + paso + '"><td>' + esc(et) + '</td><td><b>' + (val === '' || val == null ? '<span class="muted">Sin dato</span>' : esc(val)) + '</b></td></tr>'; }
     DB.porIndice('fotos', 'id_visita', f.id_visita).then(function (fotos) {
       $('#resumen').innerHTML =
         fila('Evento adverso', Eventos.etiqueta(v['Tipo de Evento'] || 'Inundación', v['Subtipo']), 1) +
         fila('Sitio', (v['Sector'] || '') + (v['Parroquia'] ? ' · ' + v['Parroquia'] + ', ' + v['Cantón'] + (v['Provincia'] ? ', ' + v['Provincia'] : '') : ''), 1) +
+        fila('Ocurrencia', v['Fecha Ocurrencia'] ? fechaCompleta(v['Fecha Ocurrencia'] + ':00-05:00') + (v['Hora Aproximada'] === 'Sí' ? ' (aproximada)' : '') : '', 2) +
         fila('Estado', v['Estado del Evento'], 2) +
-        fila('Personas afectadas', v['Hay Personas Afectadas'], 3) +
-        fila('Viviendas afectadas', v['Hay Viviendas Afectadas'], 3) +
+        fila('Caracterización técnica', nCaracterizacion(v) ? nCaracterizacion(v) + ' variables' : '', 3) +
+        fila('Personas afectadas', v['Hay Personas Afectadas'], 4) +
+        fila('Viviendas afectadas', v['Hay Viviendas Afectadas'], 4) +
+        fila('Recomendación inmediata', (v['Recomendación Inmediata'] || []).join(', '), 7) +
         fila('Mapa', f.geometrias.length ? resumenGeo(f.geometrias) : 'Solo el punto del sitio', 1) +
         (f.tipo !== 'CORRECCION' ? fila('Fotos', String(fotos.length), PASO_ENVIO) : '');
       $$('[data-paso]').forEach(function (r) { r.onclick = function () { guardar(); vistaPaso(Number(r.getAttribute('data-paso'))); }; });
