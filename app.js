@@ -934,8 +934,9 @@
   // Usa las teselas descargadas en el teléfono o, con señal, las del servidor. Si no hay mapa, devuelve null.
   // Fondos con señal para el reporte: OpenStreetMap o la imagen satelital de Esri, según el fondo elegido en el mapa
   var FONDOS_REPORTE = {
-    base: { url: function (z, x, y) { return 'https://tile.openstreetmap.org/' + z + '/' + x + '/' + y + '.png'; }, atrib: '© colaboradores de OpenStreetMap' },
-    satelite: { url: function (z, x, y) { return CONFIG.TESELAS_SATELITE.replace('{z}', z).replace('{y}', y).replace('{x}', x); }, atrib: CONFIG.TESELAS_SATELITE_ATRIB }
+    // OpenStreetMap hasta el zoom 15: más cerca, en zonas rurales casi no hay datos y el mapa queda vacío; el satelital tiene detalle hasta el 17
+    base: { zmax: 15, url: function (z, x, y) { return 'https://tile.openstreetmap.org/' + z + '/' + x + '/' + y + '.png'; }, atrib: '© colaboradores de OpenStreetMap' },
+    satelite: { zmax: 17, url: function (z, x, y) { return CONFIG.TESELAS_SATELITE.replace('{z}', z).replace('{y}', y).replace('{x}', x); }, atrib: CONFIG.TESELAS_SATELITE_ATRIB }
   };
   // Teselas compuestas en un lienzo (con señal), con la afectación encima
   function imagenOSM(d, ANCHO, ALTO, fondo) {
@@ -947,7 +948,7 @@
     var b = [Math.min.apply(null, la), Math.min.apply(null, lo), Math.max.apply(null, la), Math.max.apply(null, lo)];
     for (; z > 3; z--) {
       var a = px(b[2], b[1], z), c = px(b[0], b[3], z);
-      if ((c[0] - a[0]) * 1.4 <= ANCHO && (c[1] - a[1]) * 1.4 <= ALTO && z <= 17) break;
+      if ((c[0] - a[0]) * 1.4 <= ANCHO && (c[1] - a[1]) * 1.4 <= ALTO && z <= F.zmax) break;
     }
     var cen = px((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, z), x0 = cen[0] - ANCHO / 2, y0 = cen[1] - ALTO / 2;
     var tx0 = Math.floor(x0 / 256), ty0 = Math.floor(y0 / 256), tx1 = Math.floor((x0 + ANCHO) / 256), ty1 = Math.floor((y0 + ALTO) / 256);
@@ -1023,8 +1024,9 @@
     document.body.appendChild(div);
     var mapa = L.map(div, { zoomControl: false, attributionControl: false, fadeAnimation: false, zoomAnimation: false, markerZoomAnimation: false, inertia: false, maxZoom: 19, zoomSnap: 0.25 });
     var b = L.latLngBounds(pts);
-    if (pts.length === 1 || b.getNorthEast().distanceTo(b.getSouthWest()) < 120) mapa.setView([d.lat, d.lon], 17);
-    else mapa.fitBounds(b.pad(0.18), { maxZoom: 18 });
+    // Mapa base SNGR descargado: tiene datos hasta el zoom 15
+    if (pts.length === 1 || b.getNorthEast().distanceTo(b.getSouthWest()) < 120) mapa.setView([d.lat, d.lon], 15);
+    else mapa.fitBounds(b.pad(0.18), { maxZoom: 15 });
     function limpiar() { try { mapa.remove(); } catch (x) {} div.remove(); }
     // Sin señal solo hay fondo si el área está descargada
     var c = mapa.getCenter(), z = Math.min(15, mapa.getZoom()), n = Math.pow(2, z);
@@ -1845,6 +1847,12 @@
       S.fondoMapa = ev.layer === sat ? 'satelite' : 'base';
       DB.kvSet('fondoMapa', S.fondoMapa).catch(function () {});
       if (ficha) ficha.fondo_mapa = S.fondoMapa;
+    });
+    // Más allá del zoom 16 el mapa base solo agranda lo que hay: se sugiere el satelital (una vez por sesión)
+    mapa.on('zoomend', function () {
+      if (S.avisoZoom || mapa.getZoom() <= 16 || !mapa.hasLayer(base)) return;
+      S.avisoZoom = true;
+      toast('El mapa base no tiene más detalle a esta escala. Para ver de cerca, cambie a "Satélite" en el selector de capas.', 6000);
     });
     var capas = { 'Mapa base': base, 'Satélite (requiere señal)': sat };
     var extra = {};
