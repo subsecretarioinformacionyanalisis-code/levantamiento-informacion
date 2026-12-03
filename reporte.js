@@ -378,7 +378,6 @@ var ReportePDF = (function () {
       if (d.aviso) { h.fuente(7.5, false, R.GRIS); doc.text(d.aviso, X0, h.y + 3); h.y += 4; }
       h.y += 3;
 
-      // Síntesis para la autoridad
       var ind = [['Estado de la amenaza', v['Estado del Evento'] || 'Sin dato', v['Estado del Evento'] === 'Activo'],
         ['Puede incrementarse', v['Posible Incremento'] || 'Sin dato', v['Posible Incremento'] === 'Sí'],
         ['Personas afectadas', d.hayP || 'Sin dato', d.hayP === 'Sí'], ['Viviendas afectadas', d.hayV || 'Sin dato', d.hayV === 'Sí']];
@@ -388,24 +387,21 @@ var ReportePDF = (function () {
       var conc = lineas(v['Conclusiones']), recs = lineas(v['Recomendaciones']), inm = v['Recomendación Inmediata'] || [];
       if (typeof inm === 'string') inm = inm.split('; ').filter(String);
       var p3 = inm.length || recs.length ? (inm.length ? inm.join(', ') + '. ' : '') + (recs[0] || '') : '';
-      var wIn = XW - 10, sy = h.y;
-      h.fuente(9.5, false);
-      var alto = 7 + 15 + doc.splitTextToSize(p1, wIn).length * 4.1 + (conc[0] ? doc.splitTextToSize(conc[0], wIn).length * 4.1 + 1.6 : 0) + (p3 ? doc.splitTextToSize(p3, wIn).length * 4.1 + 4.1 + 2 : 0) + 5;
-      doc.setDrawColor.apply(doc, R.NAVY); doc.setLineWidth(0.6); doc.rect(X0, sy, XW, alto);
-      doc.setFillColor.apply(doc, R.NARANJA); doc.rect(X0, sy, 2.6, alto, 'F');
-      h.fuente(11, true, R.NAVY); doc.text('Síntesis para la autoridad', X0 + 6, sy + 6);
-      var bw = (XW - 12 - 9) / 4;
+      // Resumen, con la misma línea gráfica de las secciones y tablas del reporte
+      h.fuente(11, true, R.AZUL); doc.text('Resumen', X0, h.y + 4); h.y += 7;
+      var bw = (XW - 9) / 4, by = h.y;
       ind.forEach(function (k, i) {
-        var bx = X0 + 6 + i * (bw + 3), by = sy + 9;
-        doc.setDrawColor.apply(doc, R.NAVY); doc.setLineWidth(0.3); doc.rect(bx, by, bw, 12);
-        h.fuente(7.5, false); doc.text(k[0], bx + bw / 2, by + 4, { align: 'center' });
-        h.fuente(k[1].length > 12 ? 8 : 10.5, true, k[2] ? R.ROJO : R.NAVY); doc.text(doc.splitTextToSize(k[1].toUpperCase(), bw - 2)[0], bx + bw / 2, by + 9.3, { align: 'center' });
+        var bx = X0 + i * (bw + 3);
+        doc.setDrawColor.apply(doc, R.AZUL); doc.setLineWidth(0.25);
+        doc.setFillColor.apply(doc, R.CELESTE); doc.rect(bx, by, bw, 5.5, 'FD'); doc.rect(bx, by + 5.5, bw, 7.5);
+        h.fuente(7.5, true); doc.text(k[0], bx + bw / 2, by + 3.8, { align: 'center' });
+        h.fuente(k[1].length > 12 ? 8 : 10.5, true, k[2] ? R.ROJO : R.TINTA); doc.text(doc.splitTextToSize(k[1].toUpperCase(), bw - 2)[0], bx + bw / 2, by + 10.6, { align: 'center' });
       });
-      h.y = sy + 24;
-      h.parrafo(p1, { x: X0 + 6, w: wIn, despues: 1 });
-      if (conc[0]) h.parrafo(conc[0], { x: X0 + 6, w: wIn, despues: 1 });
-      if (p3) { h.parrafo('Recomendación inmediata:', { x: X0 + 6, w: wIn, neg: true, despues: 0.4, izq: true }); h.parrafo(p3, { x: X0 + 6, w: wIn, despues: 1 }); }
-      h.y = sy + alto + 2;
+      h.y = by + 16;
+      h.parrafo(p1, { despues: 1 });
+      if (conc[0]) h.parrafo(conc[0], { despues: 1 });
+      if (p3) { h.parrafo('Recomendación inmediata:', { neg: true, despues: 0.4, izq: true }); h.parrafo(p3, { despues: 1 }); }
+      h.y += 1;
 
       // 1. Ubicación geográfica, con el mapa a la derecha
       var n = 0;
