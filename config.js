@@ -1,7 +1,7 @@
 /* Configuración de la app de campo: Levantamiento de información, SNGR */
 var CONFIG = {
   // URL /exec de la aplicación web de Apps Script (se completa al implementar el backend)
-  BACKEND_URL: 'https://script.google.com/a/macros/gestionderiesgos.gob.ec/s/AKfycbzmKnGI3ki_KV5tze7B8U1QqDXeeciJi1iScAVSxdLH0xiI5fTWQVuo6nkR3l6S9ZvfvA/exec',
+  BACKEND_URL: 'https://script.google.com/macros/s/AKfycbx10Ix4E1yjzseXV5C8kj395cLaKf-KgIwlHdDlB5LGQWAQuhrUGzvHGiW9GzB09exqvg/exec',
   VERSION: '2.7.0',
   UMBRAL_DUPLICADO_M: 100,
   PRECISION_ACEPTABLE_M: 20,
