@@ -15,9 +15,16 @@
   function clon(o) { return JSON.parse(JSON.stringify(o)); }
   function ahoraISO() { return new Date().toISOString(); }
   function dos(n) { return (n < 10 ? '0' : '') + n; }
+  // Código DPA de parroquia con 6 dígitos (la hoja del servidor puede devolver 20251 en lugar de 020251)
+  function codPar(x) { var c = String(x == null ? '' : x).trim(); return /^\d{5}$/.test(c) ? '0' + c : c; }
+  function normalizarCodigos() {
+    (S.eventos || []).forEach(function (e) { if (e.cod_parroquia) e.cod_parroquia = codPar(e.cod_parroquia); });
+    (S.fichas || []).forEach(function (f) { if (f.valores && f.valores['Código Parroquia']) f.valores['Código Parroquia'] = codPar(f.valores['Código Parroquia']); });
+  }
+  // ID del evento con las iniciales del analista que lo registra: EV-AG-20261203-1633-E8A0
   function idEvento() {
     var d = new Date();
-    return 'AF-' + d.getFullYear() + dos(d.getMonth() + 1) + dos(d.getDate()) + '-' + dos(d.getHours()) + dos(d.getMinutes()) + '-' + uuid().slice(0, 4).toUpperCase();
+    return 'EV-' + iniciales(S.sesion && S.sesion.perfil && S.sesion.perfil.completo ? S.sesion.perfil : null) + '-' + d.getFullYear() + dos(d.getMonth() + 1) + dos(d.getDate()) + '-' + dos(d.getHours()) + dos(d.getMinutes()) + '-' + uuid().slice(0, 4).toUpperCase();
   }
   function hace(ms) {
     if (!ms) return 'nunca';
@@ -92,6 +99,7 @@
     return Promise.all([DB.kvGet('sesion'), DB.kvGet('eventos'), DB.kvGet('eventosHora'), DB.todos('fichas'), DB.kvGet('authError'), DB.kvGet('fondoMapa')]).then(function (r) {
       S.sesion = r[0] || null; S.eventos = r[1] || []; S.eventosHora = r[2] || null; S.fichas = r[3] || []; S.authError = r[4] || '';
       S.fondoMapa = r[5] === 'satelite' ? 'satelite' : 'base';
+      normalizarCodigos();
     });
   }
 
@@ -681,7 +689,7 @@
     msg.innerHTML = '<p class="muted">Descargando todas las fichas del servidor…</p>';
     listo();
     Sync.refrescarEventos(S.sesion).then(function (ev) {
-      S.eventos = ev; S.eventosHora = Date.now();
+      S.eventos = ev; S.eventosHora = Date.now(); normalizarCodigos();
       msg.innerHTML = '<p class="muted">Datos del servidor al ' + esc(hora()) + '.</p>'; listo();
     }).catch(function (e) { msg.innerHTML = '<div class="aviso alerta">No se pudo actualizar (' + esc(e.message || 'sin conexión') + '). Datos del ' + esc(hora()) + '.</div>'; });
   }
@@ -1201,7 +1209,7 @@
       f.valores = Object.assign(clon(VACIO), clon(evento.valores || {}));
       f.valores['Solicitud de Cierre'] = ''; f.valores['Justificación de Baja'] = ''; f.valores['Descripción'] = '';
       f.valores['Cantón'] = evento.canton; f.valores['Parroquia'] = evento.parroquia; f.valores['Sector'] = evento.sector;
-      f.valores['Provincia'] = evento.provincia || ''; f.valores['Código Parroquia'] = evento.cod_parroquia || '';
+      f.valores['Provincia'] = evento.provincia || ''; f.valores['Código Parroquia'] = codPar(evento.cod_parroquia);
       f.valores['Tipo de Evento'] = evento.tipo_evento || 'Inundación'; f.valores['Subtipo'] = evento.subtipo || '';
       if (CATALOGOS['Estado del Evento'].indexOf(f.valores['Estado del Evento']) < 0) f.valores['Estado del Evento'] = '';
       f.base = clon(f.valores);
