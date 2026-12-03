@@ -284,6 +284,7 @@
       return recordarAcceso(r.correo, secreto, ses).then(function () { return entrarCon(ses); });
     }
     if (r.estado === 'PENDIENTE_VERIFICACION') return vistaCodigo(correo, 'verificar', r.mensaje);
+    if (r.estado === 'CAMBIAR_CLAVE') return vistaClaveNueva(r.correo || correo, secreto, r.mensaje);
     if (r.estado === 'PENDIENTE_APROBACION') {
       limpiarVista(); titulo('Acceso pendiente', function () { vistaAcceso('ingresar'); });
       $('#vista').innerHTML = '<div class="aviso info">' + esc(r.mensaje) + '</div><button class="btn primario" id="volver">Volver a ingresar</button>';
@@ -414,6 +415,25 @@
         return guardarSesion();
         if (r.aviso) S.avisoPerfil = r.aviso;
       }).then(function () { toast(S.avisoPerfil || 'Perfil guardado'); S.avisoPerfil = ''; if (despues) despues(); else vistaInicio(); })
+        .catch(function (e) { ocupado($('#go'), false); msgAcc(esc(e.message)); });
+    };
+  }
+
+  // El administrador de usuarios restableció la clave: se ingresa con la temporal y se crea una nueva
+  function vistaClaveNueva(correo, temporal, mensaje) {
+    limpiarVista(); titulo('Cree su clave nueva', function () { vistaAcceso('ingresar'); });
+    $('#vista').innerHTML = '<div class="aviso info">' + esc(mensaje || 'Cree una clave nueva para continuar.') + '</div>' +
+      '<div class="tarjeta">' + campoAcc('clave', 'Clave nueva (mínimo 8 caracteres)', 'password', 'autocomplete="new-password"') +
+      campoAcc('clave2', 'Repita la clave nueva', 'password', 'autocomplete="new-password"') +
+      '<button class="btn primario" id="go">Guardar clave nueva</button></div><div id="msg"></div>';
+    $('#go').onclick = function () {
+      var c = $('#clave').value;
+      if (c.length < 8) return msgAcc('La clave debe tener al menos 8 caracteres.');
+      if (c !== $('#clave2').value) return msgAcc('Las claves no coinciden.');
+      if (sinSenal()) return;
+      ocupado($('#go'), true);
+      Sync.post({ accion: 'cambiarClaveTemporal', correo: correo, clave: temporal, claveNueva: c }, 20000)
+        .then(function (r) { return tratarAcceso(r, correo, c); })
         .catch(function (e) { ocupado($('#go'), false); msgAcc(esc(e.message)); });
     };
   }
