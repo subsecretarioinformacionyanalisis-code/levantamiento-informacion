@@ -2,10 +2,18 @@
 var DB = (function () {
   var NOMBRE = 'afectaciones-galapagos', VERSION = 2, _db = null; // el nombre se conserva para no perder datos guardados
 
+  // Apertura con plazo: si el teléfono no responde se rechaza para que la app pueda reintentar con una conexión nueva
+  var _abriendo = null;
   function abrir() {
     if (_db) return Promise.resolve(_db);
-    return new Promise(function (ok, mal) {
-      var r = indexedDB.open(NOMBRE, VERSION);
+    if (_abriendo) return _abriendo;
+    _abriendo = new Promise(function (ok, mal) {
+      var listo = false;
+      var plazo = setTimeout(function () { if (!listo) { listo = true; _abriendo = null; var e = new Error('IndexedDB sin respuesta'); e.plazo = true; mal(e); } }, 7000);
+      var fin = function (fn, x) { if (listo) { if (fn === ok && x) try { x.close(); } catch (er) {} return; } listo = true; clearTimeout(plazo); _abriendo = null; fn(x); };
+      var r;
+      try { r = indexedDB.open(NOMBRE, VERSION); } catch (er) { return fin(mal, er); }
+      r.onblocked = function () { estadoApertura = 'bloqueada por otra pestaña o versión de la app'; };
       r.onupgradeneeded = function () {
         var db = r.result;
         if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
@@ -23,10 +31,15 @@ var DB = (function () {
           p.createIndex('id_visita', 'id_visita');
         }
       };
-      r.onsuccess = function () { _db = r.result; _db.onversionchange = function () { _db.close(); _db = null; }; ok(_db); };
-      r.onerror = function () { mal(r.error); };
+      r.onsuccess = function () {
+        if (listo) { try { r.result.close(); } catch (er) {} return; }
+        _db = r.result; _db.onversionchange = function () { _db.close(); _db = null; }; fin(ok, _db);
+      };
+      r.onerror = function () { fin(mal, r.error); };
     });
+    return _abriendo;
   }
+  var estadoApertura = '';
 
   function tx(store, modo, fn) {
     return abrir().then(function (db) {
@@ -51,6 +64,7 @@ var DB = (function () {
     },
     kvGet: function (k) { return tx('kv', 'readonly', function (s) { return s.get(k); }); },
     kvSet: function (k, v) { return tx('kv', 'readwrite', function (s) { return s.put(v, k); }); },
-    tx: tx
+    tx: tx,
+    diagnostico: function () { return estadoApertura; }
   };
 })();

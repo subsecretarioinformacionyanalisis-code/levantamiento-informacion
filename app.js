@@ -1822,7 +1822,9 @@
       if (conTipos) {
         // En el mapa de dibujo la leyenda va plegada para no tapar el área de trabajo
         d.innerHTML = '<button type="button" class="ley-btn">Leyenda</button><div class="ley-cont" hidden></div>';
-        d.firstChild.onclick = function () { var c2 = d.lastChild; c2.hidden = !c2.hidden; d.firstChild.textContent = c2.hidden ? 'Leyenda' : 'Ocultar leyenda'; };
+        var btnLey = d.firstChild, contLey = d.lastChild;
+        L.DomEvent.disableClickPropagation(d);
+        btnLey.onclick = function () { contLey.hidden = !contLey.hidden; btnLey.textContent = contLey.hidden ? 'Leyenda' : 'Ocultar leyenda'; };
         d = { root: d, cont: d.lastChild };
       } else d = { root: d, cont: d };
       d.cont.innerHTML = CATALOGOS['Estado del Evento'].map(function (k) { return '<i style="background:' + COLOR_ESTADO[k] + '"></i>' + k; }).join('<br>') +
@@ -2637,17 +2639,28 @@
     fetch('datos/parroquias.geojson').then(function (r) { return r.ok ? r.json() : null; }).then(function (g) { S.parroquias = g; }).catch(function () {});
 
     if (!estaInstalada()) { vistaInstalar(); return; }
-    // Si el almacenamiento del teléfono no responde, se avisa en lugar de quedarse cargando
-    var abierta = false;
-    var vigia = setTimeout(function () { if (!abierta) fallaArranque(); }, 12000);
-    cargarDatos().then(function () {
-      abierta = true; clearTimeout(vigia);
+    // Si el almacenamiento del teléfono no responde, se reintenta con una conexión nueva antes de avisar
+    var inicioArranque = Date.now();
+    function cargarConReintentos(n) {
+      return cargarDatos().catch(function (err) {
+        if (n >= 3) throw err;
+        if ($('#vista')) $('#vista').innerHTML = '<div class="tarjeta"><p class="muted">Abriendo los datos guardados del teléfono… (intento ' + (n + 1) + ' de 3)</p></div>';
+        return new Promise(function (ok) { setTimeout(ok, 800); }).then(function () { return cargarConReintentos(n + 1); });
+      });
+    }
+    cargarConReintentos(1).then(function () {
+      if (Date.now() - inicioArranque > 6000) informarError('arranque-lento', 'Apertura en ' + Math.round((Date.now() - inicioArranque) / 1000) + ' s. ' + (DB.diagnostico() || '') + ' · ' + navigator.userAgent);
       actualizarConexion();
       if (!S.sesion) return vistaAcceso();
       vistaInicio();
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
       enviarAhora(true);
-    }).catch(function (err) { clearTimeout(vigia); informarError('arranque', err && (err.stack || err.message) || err); fallaArranque(); });
+    }).catch(function (err) {
+      var det = (err && (err.message || err)) + ' · ' + (DB.diagnostico() || 'sin bloqueo') + ' · ' + navigator.userAgent;
+      if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(function (e) { informarError('arranque', det + ' · uso ' + Math.round((e.usage || 0) / 1048576) + ' MB de ' + Math.round((e.quota || 0) / 1048576) + ' MB'); }).catch(function () { informarError('arranque', det); });
+      else informarError('arranque', det);
+      fallaArranque();
+    });
   }
   function fallaArranque() {
     titulo('Levantamiento de información');
