@@ -1,0 +1,955 @@
+<!doctype html>
+<html lang="es">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Levantamiento de información en territorio, SNGR</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root { --tinta:#252e39; --tinta2:#4a5a70; --fondo:#efefef; --papel:#fff; --linea:#d6d9de; --azul:#013254; --marino:#272965; --oro:#fcb300;
+          --curso:#d62728; --atencion:#ff7f0e; --estable:#1f77b4; --cerrado:#7f7f7f; --error:#b91c1c; --alerta:#b45309; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--tinta); background: var(--fondo); font-size: 15px; }
+  button, select, input { font: inherit; }
+  header { position: sticky; top: 0; z-index: 1500; background: #fff; color: var(--marino); padding: 8px 16px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; border-bottom: 4px solid var(--azul); box-shadow: 0 2px 6px rgba(0,0,0,.08); }
+  header h1 { font-size: 18px; margin: 0; flex: 1; min-width: 200px; color: var(--marino); }
+  header .corte { font-size: 13px; background: #e1ecf3; color: var(--azul); padding: 4px 10px; border-radius: 99px; }
+  header button { background: var(--azul); color: #fff; border: 0; border-radius: 8px; padding: 7px 12px; font-weight: 650; cursor: pointer; }
+  header button.coord { background: var(--oro); color: var(--marino); }
+  .filtros { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 16px; background: var(--papel); border-bottom: 1px solid var(--linea); align-items: end; }
+  .filtros label { display: flex; flex-direction: column; font-size: 12px; color: var(--tinta2); gap: 3px; }
+  .filtros select, .filtros input { padding: 6px 8px; border: 1px solid var(--linea); border-radius: 6px; min-width: 130px; }
+  .aviso-filtro { background: #fef3c7; color: #5c2d00; padding: 8px 16px; font-weight: 600; border-bottom: 1px solid #f59e0b; }
+  .aviso-dup { background: #fee2e2; color: #6b0f0f; padding: 8px 16px; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; padding: 14px 16px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .panel { background: var(--papel); border: 1px solid var(--linea); border-radius: 12px; padding: 14px; min-width: 0; }
+  .panel h2 { font-size: 16px; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
+  #mapa { height: 560px; border-radius: 10px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+  .kpi { border: 1px solid var(--linea); border-radius: 10px; padding: 10px; }
+  .kpi .n { font-size: 24px; font-weight: 800; }
+  .kpi .r { font-size: 12.5px; color: var(--tinta2); }
+  .kpi .c { font-size: 11.5px; color: var(--alerta); margin-top: 3px; }
+  .bloque-t { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--tinta2); margin: 14px 0 6px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { padding: 6px 8px; border-bottom: 1px solid var(--linea); text-align: right; }
+  th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align: left; }
+  th { background: #f4f7fa; font-size: 12.5px; }
+  .graficos { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 0 16px 16px; }
+  @media (max-width: 900px) { .graficos { grid-template-columns: 1fr; } }
+  .grafico { background: var(--papel); border: 1px solid var(--linea); border-radius: 12px; padding: 14px; }
+  .grafico h3 { margin: 0 0 4px; font-size: 15px; }
+  .grafico p { margin: 0 0 8px; font-size: 12.5px; color: var(--tinta2); }
+  .grafico .lienzo { height: 280px; position: relative; }
+  .i { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--azul); color: var(--azul); background: #fff; font: italic 700 13px Georgia, serif; cursor: pointer; padding: 0; }
+  .lateral { position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100%); background: var(--papel); box-shadow: -4px 0 18px rgba(0,0,0,.2); z-index: 2000; overflow: auto; padding: 16px; transform: translateX(105%); transition: transform .2s; }
+  .lateral.ver { transform: none; }
+  .lateral .cerrar { float: right; border: 0; background: #eef1f5; border-radius: 8px; padding: 6px 10px; cursor: pointer; font-weight: 700; }
+  .chip { display: inline-block; font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 99px; margin: 2px 4px 2px 0; background: #eef1f5; }
+  .chip.rojo { background: #fee2e2; color: var(--error); } .chip.amb { background: #fef3c7; color: #7c3a00; } .chip.azul { background: #e3eef9; color: var(--azul); }
+  .estado { color: #fff; }
+  .linea-t { border-left: 3px solid var(--linea); margin-left: 6px; padding-left: 14px; }
+  .visita { position: relative; padding: 4px 0 12px; }
+  .visita::before { content: ""; position: absolute; left: -21px; top: 9px; width: 11px; height: 11px; border-radius: 50%; background: var(--azul); }
+  .visita .cab { font-weight: 700; }
+  .visita .cambios { font-size: 13px; color: var(--tinta2); }
+  .delta { font-size: 12px; font-weight: 700; margin-left: 4px; }
+  .delta.sube { color: var(--error); } .delta.baja { color: #15803d; }
+  .fotos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .fotos img { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 6px; cursor: zoom-in; background: #e5e7eb; }
+  .btn { border: 1.5px solid var(--azul); background: #fff; color: var(--azul); border-radius: 8px; padding: 7px 12px; font-weight: 650; cursor: pointer; }
+  .btn.p { background: var(--azul); color: #fff; } .btn.r { border-color: var(--error); color: var(--error); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .modal-velo { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 3000; display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .modal { background: #fff; border-radius: 12px; padding: 18px; max-width: 860px; width: 100%; max-height: 90vh; overflow: auto; }
+  .modal h2 { margin-top: 0; }
+  .par { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .logo-acceso { display: block; width: 100%; height: auto; margin: 0 0 18px; }
+  .logo-cab { display: inline-flex; align-items: center; padding-right: 12px; border-right: 1px solid var(--linea); }
+  .logo-cab img { height: 40px; width: auto; display: block; }
+  /* En teléfono la cabecera es alta: no queda fija para no tapar el mapa */
+  @media (max-width: 600px) { header { position: static; } .logo-cab { border-right: 0; padding-right: 0; flex-basis: 100%; } .logo-cab img { height: 34px; } }
+  /* Logo también en el panel lateral, las ventanas y la pantalla de carga */
+  .marca-mini { display: block; height: 30px; width: auto; max-width: 70%; margin-bottom: 10px; }
+  .lateral::before, .modal::before { content: ""; display: block; height: 30px; margin-bottom: 10px; background: var(--logo) left center / contain no-repeat; }
+  .cargando .marca-mini { height: 44px; margin: 0 auto 12px; }
+  .acceso { max-width: 380px; margin: 12vh auto; background: #fff; padding: 24px; border-radius: 12px; border: 1px solid var(--linea); }
+  .acceso input { width: 100%; padding: 12px; border: 1.5px solid var(--linea); border-radius: 8px; margin: 4px 0 6px; }
+  .leyenda { background: rgba(255,255,255,.96); padding: 8px 10px; border-radius: 8px; font-size: 12.5px; line-height: 1.7; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+  .leyenda i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  .leyenda .lz, .leyenda .lv, .leyenda .lc, .leyenda .lp { display: inline-block; width: 16px; margin-right: 6px; vertical-align: 2px; }
+  .leyenda .lz { height: 10px; background: rgba(85,85,85,.3); border: 2px solid #555; vertical-align: -1px; }
+  .leyenda .lv { border-top: 5px solid #555; }
+  .leyenda .lc { height: 4px; background: repeating-linear-gradient(90deg, #555 0 6px, transparent 6px 10px); }
+  .leyenda .lp { width: 10px; height: 10px; background: #555; transform: rotate(45deg); margin-left: 3px; margin-right: 9px; vertical-align: -1px; }
+  .rombo { width: 14px; height: 14px; transform: rotate(45deg); border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.45); margin: 2px; }
+  .muted { color: var(--tinta2); font-size: 13px; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+  .tabs button.sel { background: var(--azul); color: #fff; }
+  .acceso { border-top: 4px solid var(--azul); }
+  .acceso h2 { color: var(--marino); }
+  .cargando { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(239,239,239,.92); z-index: 4000; font-weight: 700; color: var(--marino); }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="lateral" class="lateral"></div>
+<div id="modal"></div>
+
+<script>
+// URL pública del GeoJSON de parroquias (GitHub Pages); se deja vacía si aún no existe
+var APP_URL = 'https://subsecretarioinformacionyanalisis-code.github.io/levantamiento-informacion/';
+var PARROQUIAS_URL = APP_URL + 'datos/parroquias_detalle.geojson';
+var LOGO_URL = APP_URL + 'img/logo-sngr.png';
+var LOGO_ALT = 'Gobierno del Ecuador, Secretaría Nacional de Gestión de Riesgos';
+document.documentElement.style.setProperty('--logo', 'url("' + LOGO_URL + '")');
+var COLOR = { 'Activo': '#d62728', 'Sin evolución': '#1f77b4' };
+var ESTADOS = ['Activo', 'Sin evolución'];
+// Desde la versión 2.1 el estado describe el fenómeno y no hay cierre de eventos. Los registros anteriores se leen así:
+var ESTADO_ANTERIOR = { 'En curso': 'Activo', 'En atención': 'Activo', 'Estabilizado': 'Sin evolución', 'Cerrado': 'Sin evolución' };
+function estadoNorm(x) { return ESTADO_ANTERIOR[x] || x || ''; }
+// Si hay personas o viviendas afectadas. En registros anteriores se deduce de las cifras: mayor a 0 es Sí, 0 es No
+function hayAfect(v, campo, cifras) {
+  if (v[campo]) return v[campo];
+  var n = cifras.map(function (c) { return num(v[c]); }).filter(function (x) { return x != null; });
+  if (!n.length) return '';
+  return n.some(function (x) { return x > 0; }) ? 'Sí' : 'No';
+}
+var CIFRAS_PERSONAS = ['Personas Afectadas Directamente', 'Personas Damnificadas', 'Familias Afectadas', 'Familias Damnificadas'];
+var CIFRAS_VIVIENDAS = ['Viviendas Afectadas', 'Viviendas Inhabitables'];
+var D = null, CRED = null, ROL = '', mapa = null, capas = {}, graficos = {}, F = { fen: '', tipo: '', provincia: '', canton: '', parroquia: '', estado: '', desde: '', hasta: '', marca: '', cerrados: false };
+
+function $(s, r) { return (r || document).querySelector(s); }
+function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function num(x) { return x === '' || x == null ? null : Number(x); }
+function fmt(n) { return n == null ? 'sin dato' : Number(n).toLocaleString('es-EC'); }
+function fecha(s) { return s ? String(s).slice(8, 10) + '/' + String(s).slice(5, 7) + ' ' + String(s).slice(11, 16) : ''; }
+function llamar(fn) {
+  var args = Array.prototype.slice.call(arguments, 1);
+  return new Promise(function (ok, mal) { var r = google.script.run.withSuccessHandler(ok).withFailureHandler(mal); r[fn].apply(r, args); });
+}
+function cargando(si) { var c = $('#carg'); if (si && !c) { c = document.createElement('div'); c.id = 'carg'; c.className = 'cargando'; c.innerHTML = '<img class="marca-mini" src="' + LOGO_URL + '" alt="' + LOGO_ALT + '" onerror="this.remove()"><span>Cargando…</span>'; document.body.appendChild(c); } if (!si && c) c.remove(); }
+function modal(html) { $('#modal').innerHTML = '<div class="modal-velo"><div class="modal">' + html + '</div></div>'; $('#modal .modal-velo').onclick = function (e) { if (e.target.classList.contains('modal-velo')) cerrarModal(); }; return $('#modal .modal'); }
+function cerrarModal() { $('#modal').innerHTML = ''; }
+var INFO = {
+  estado: 'El estado describe el fenómeno, no la respuesta. Activo: el agua está presente o sigue subiendo, o el terreno sigue en movimiento. Sin evolución: el fenómeno se detuvo, aunque persistan consecuencias. Se toma de la última visita de cada evento.',
+  afectacion: 'La ficha registra si hay personas y viviendas afectadas (Sí, No o No se pudo verificar), no cifras. Estos indicadores cuentan eventos, no personas ni viviendas. En los registros anteriores a la versión 2.1 se deduce de las cifras: mayor a cero es Sí.',
+  reglas: 'No se cuentan los eventos marcados como posible duplicado mientras el administrador no los resuelva. Cada evento se cuenta con su última visita.',
+  graficos: 'Cada corte toma la última visita de cada evento observada hasta ese momento y cuenta. Las correcciones se aplican hacia atrás, por eso la serie no muestra caídas falsas.'
+};
+function i(clave) { return '<button class="i" onclick="verInfo(\'' + clave + '\')" aria-label="Qué significa">i</button>'; }
+function verInfo(k) { var m = modal('<p>' + esc(INFO[k]) + '</p><button class="btn p" onclick="cerrarModal()">Entendido</button>'); }
+
+// ---------------- Acceso: cuenta con correo y clave (la misma de la app) ----------------
+// Desde la versión 2.0 la gestión la hace solo el administrador
+function esCoord() { return ROL === 'administrador'; }
+function guardarCred(c) { CRED = c; try { if (c) localStorage.setItem('visorCred', JSON.stringify(c)); else localStorage.removeItem('visorCred'); } catch (e) {} }
+function campo(id, et, tipo, extra) { return '<label style="display:block;font-size:13px;margin-top:8px">' + et + '<input id="' + id + '" type="' + (tipo || 'text') + '" ' + (extra || '') + '></label>'; }
+function pantallaAcceso(html, msg, clase) {
+  $('#app').innerHTML = '<div class="acceso"><img class="logo-acceso" src="' + LOGO_URL + '" alt="' + LOGO_ALT + '" onerror="this.remove()"><h2 style="margin-top:0">Levantamiento de información en territorio</h2>' + html +
+    '<p id="msg" style="color:' + (clase === 'ok' ? '#15803d' : 'var(--error)') + '">' + esc(msg || '') + '</p></div>';
+}
+function cuenta(accion, datos) { return llamar('visorCuenta', accion, datos); }
+function resultadoAcceso(r, correo) {
+  cargando(false);
+  if (!r.ok) return vistaAcceso('ingresar', r.error);
+  if (r.estado === 'HABILITADO') { guardarCred({ correo: r.correo, token: r.token }); ROL = r.rol; return recargar(); }
+  if (r.estado === 'PENDIENTE_VERIFICACION') return vistaCodigoCorreo(correo, 'verificar', r.mensaje);
+  pantallaAcceso('<p>' + esc(r.mensaje) + '</p><button class="btn p" style="width:100%" onclick="vistaAcceso(\'ingresar\')">Volver</button>');
+}
+function fallo(e) { cargando(false); $('#msg').style.color = 'var(--error)'; $('#msg').textContent = e.message || String(e); }
+function vistaAcceso(tab, msg) {
+  tab = tab || 'ingresar';
+  var pest = '<div style="display:flex;gap:6px;margin-bottom:10px"><button class="btn' + (tab === 'ingresar' ? ' p' : '') + '" style="flex:1" onclick="vistaAcceso(\'ingresar\')">Ingresar</button>' +
+    '<button class="btn' + (tab === 'registro' ? ' p' : '') + '" style="flex:1" onclick="vistaAcceso(\'registro\')">Registrarme</button></div>';
+  var ultimo = ''; try { ultimo = localStorage.getItem('visorUltimoCorreo') || ''; } catch (e) {}
+  if (tab === 'ingresar') {
+    pantallaAcceso(pest + '<p class="muted">Use la misma cuenta de la app de campo.</p>' + campo('correo', 'Correo electrónico', 'email', 'autocomplete="username" value="' + esc(ultimo) + '"') +
+      campo('clave', 'Clave', 'password', 'autocomplete="current-password"') + '<button class="btn p" id="ok" style="width:100%;margin-top:10px">Ingresar</button>' +
+      '<p style="text-align:center"><a href="#" id="olvide">Olvidé mi clave</a></p>', msg);
+    $('#olvide').onclick = function (e) { e.preventDefault(); vistaRecuperarClave($('#correo').value.trim()); };
+    $('#ok').onclick = function () {
+      var c = $('#correo').value.trim(), k = $('#clave').value; if (!c || !k) return;
+      try { localStorage.setItem('visorUltimoCorreo', c); } catch (e) {}
+      cargando(true); cuenta('ingresar', { correo: c, clave: k }).then(function (r) { resultadoAcceso(r, c.toLowerCase()); }).catch(fallo);
+    };
+    $('#clave').onkeydown = function (e) { if (e.key === 'Enter') $('#ok').click(); };
+  } else {
+    pantallaAcceso(pest + '<p>El registro se hace en la app de levantamiento de información: allí se elige el perfil (subsecretario, director o analista), la subsecretaría y la dirección, ' +
+      'y se verifica el correo con un código de 6 dígitos. Con la misma cuenta se ingresa a este visor.</p>' +
+      '<a class="btn p" style="display:block;text-align:center;text-decoration:none" href="' + APP_URL + '" target="_blank" rel="noopener">Abrir la app para registrarme</a>', msg);
+  }
+}
+function vistaCodigoCorreo(correo, motivo, mensaje) {
+  pantallaAcceso('<p>' + esc(mensaje || 'Le enviamos un código a ' + correo) + '. Revise también la carpeta de spam.</p>' + campo('cod', 'Código de 6 dígitos', 'text', 'inputmode="numeric" maxlength="6"') +
+    (motivo === 'recuperar' ? campo('clave', 'Nueva clave (mínimo 8 caracteres)', 'password', 'autocomplete="new-password"') + campo('clave2', 'Repita la nueva clave', 'password', 'autocomplete="new-password"') : '') +
+    '<button class="btn p" id="ok" style="width:100%;margin-top:10px">' + (motivo === 'recuperar' ? 'Guardar nueva clave' : 'Verificar') + '</button>' +
+    '<p style="text-align:center"><a href="#" id="reenv">Enviar un código nuevo</a> · <a href="#" onclick="vistaAcceso(\'ingresar\');return false">Volver</a></p>');
+  $('#ok').onclick = function () {
+    var d = { correo: correo, codigo: $('#cod').value.trim() };
+    if (motivo === 'recuperar') { d.clave = $('#clave').value; if (d.clave !== $('#clave2').value) return fallo(new Error('Las claves no coinciden.')); }
+    cargando(true); cuenta(motivo === 'recuperar' ? 'restablecer' : 'verificar', d).then(function (r) { resultadoAcceso(r, correo); }).catch(fallo);
+  };
+  $('#reenv').onclick = function (e) {
+    e.preventDefault();
+    cuenta(motivo === 'recuperar' ? 'recuperar' : 'reenviarCodigo', { correo: correo }).then(function (r) { $('#msg').style.color = '#15803d'; $('#msg').textContent = r.mensaje; }).catch(fallo);
+  };
+}
+function vistaRecuperarClave(correo) {
+  pantallaAcceso('<p>Le enviaremos un código a su correo para crear una clave nueva.</p>' + campo('correo', 'Correo electrónico', 'email', 'value="' + esc(correo || '') + '"') +
+    '<button class="btn p" id="ok" style="width:100%;margin-top:10px">Enviar código</button><p style="text-align:center"><a href="#" onclick="vistaAcceso(\'ingresar\');return false">Volver</a></p>');
+  $('#ok').onclick = function () {
+    var c = $('#correo').value.trim(); if (!c) return;
+    cargando(true); cuenta('recuperar', { correo: c }).then(function (r) { cargando(false); vistaCodigoCorreo(c.toLowerCase(), 'recuperar', r.mensaje); }).catch(fallo);
+  };
+}
+function recargar() {
+  cargando(true);
+  return llamar('visorDatos', CRED).then(function (d) { D = preparar(d); ROL = d.rol; cargando(false); vistaPrincipal(); })
+    .catch(function (e) { cargando(false); guardarCred(null); vistaAcceso('ingresar', e.message); });
+}
+
+// ---------------- Modelo ----------------
+function preparar(d) {
+  D = d; // el catálogo de eventos adversos se consulta mientras se prepara el modelo
+  var porEv = {};
+  d.visitas.forEach(function (v) {
+    if (v['Tipo'] === 'Corrección') return;
+    (porEv[v['ID Evento']] = porEv[v['ID Evento']] || []).push(v);
+  });
+  Object.keys(porEv).forEach(function (k) { porEv[k].sort(function (a, b) { return a['Fecha Observación'] < b['Fecha Observación'] ? -1 : 1; }); });
+  d.porEvento = porEv;
+  d.eventosVis = d.eventos.filter(function (e) { return !e['Fusionado En']; });
+  d.eventosVis.forEach(function (e) {
+    var vs = porEv[e['ID Evento']] || [];
+    e._visitas = vs; e._ultima = vs[vs.length - 1] || {};
+    e._dup = e['Posible Duplicado'] === 'SI';
+    e['Provincia'] = e['Provincia'] || 'GALÁPAGOS';
+    e['Tipo de Evento'] = e['Tipo de Evento'] || 'Inundación';
+    e._fen = e['Fenómeno Causal'] || fenomenoDe(e['Tipo de Evento']);
+    e._evento = etiquetaEvento(e['Tipo de Evento'], e['Subtipo']);
+    e._cerrado = false;
+    vs.forEach(function (v) {
+      v['Estado del Evento'] = estadoNorm(v['Estado del Evento']);
+      v['Hay Personas Afectadas'] = hayAfect(v, 'Hay Personas Afectadas', CIFRAS_PERSONAS);
+      v['Hay Viviendas Afectadas'] = hayAfect(v, 'Hay Viviendas Afectadas', CIFRAS_VIVIENDAS);
+    });
+    e['Estado Vigente'] = estadoNorm(e['Estado Vigente']);
+    if (e['Estado Cierre'] === 'CONFIRMADO') e['Estado Vigente'] = 'Sin evolución';
+  });
+  return d;
+}
+// Catálogo Nacional de eventos adversos (lo envía el servidor)
+function tipoCat(n) { var r = null; (D.eventosAdversos || []).forEach(function (f) { f.t.forEach(function (t) { if (t.n === n) r = { id: t.id, n: t.n, sub: t.s || [], fen: f }; }); }); return r; }
+function fenomenoDe(n) {
+  var t = tipoCat(n); if (t) return t.fen.n;
+  var a = (D.eventoAnterior || {})[n]; if (!a) return '';
+  var f = (D.eventosAdversos || []).filter(function (x) { return x.id === a.fen; })[0]; return f ? f.n : '';
+}
+function etiquetaEvento(n, sub) {
+  var t = tipoCat(n); if (!t) return n || '';
+  var s = t.sub.filter(function (x) { return x[1] === sub; })[0];
+  return t.id + ' ' + t.n + (s ? ' · ' + s[0] + ' ' + s[1] : (sub ? ' · ' + sub.toLowerCase() : ''));
+}
+function codigos(e) {
+  var t = tipoCat(e['Tipo de Evento']), s = t && t.sub.filter(function (x) { return x[1] === e['Subtipo']; })[0];
+  return { tipo: t ? t.id : '', sub: s ? s[0] : '' };
+}
+function filtrados() {
+  return D.eventosVis.filter(function (e) {
+    if (F.fen && e._fen !== F.fen) return false;
+    if (F.provincia && e['Provincia'] !== F.provincia) return false;
+    if (F.tipo && e['Tipo de Evento'] !== F.tipo) return false;
+    if (F.canton && e['Cantón'] !== F.canton) return false;
+    if (F.parroquia && e['Parroquia'] !== F.parroquia) return false;
+    if (F.estado && e['Estado Vigente'] !== F.estado) return false;
+    if (F.desde && e['Fecha Registro'].slice(0, 10) < F.desde) return false;
+    if (F.hasta && e['Fecha Registro'].slice(0, 10) > F.hasta) return false;
+    if (F.marca === 'dup' && !e._dup) return false;
+    if (F.marca === 'manual' && e['Método Ubicación'] !== 'Manual') return false;
+    return true;
+  });
+}
+function hayFiltro() { return F.fen || F.provincia || F.tipo || F.canton || F.parroquia || F.estado || F.desde || F.hasta || F.marca; }
+// Suma una cifra sobre eventos: excluye duplicados sin resolver y "sin dato"; devuelve suma y cobertura
+function sumar(eventos, campo) {
+  var s = 0, con = 0, tot = 0;
+  eventos.forEach(function (e) { if (e._dup) return; tot++; var v = num(e._ultima[campo]); if (v != null) { s += v; con++; } });
+  return { s: s, con: con, tot: tot };
+}
+function sumarImpactadas(eventos, a, b) {
+  var s = 0, con = 0, tot = 0;
+  eventos.forEach(function (e) { if (e._dup) return; tot++; var x = num(e._ultima[a]), y = num(e._ultima[b]); if (x != null && y != null) { s += x + y; con++; } });
+  return { s: s, con: con, tot: tot };
+}
+
+// ---------------- Vista principal ----------------
+function vistaPrincipal() {
+  // Listas territoriales: provincias del país (DPA) en orden alfabético
+  var provs = Object.keys(D.dpa).map(function (k) { return D.dpa[k].n; }).sort(function (a, b) { return a.localeCompare(b, 'es'); });
+  function dpaProv(n) { var k = Object.keys(D.dpa).find(function (x) { return D.dpa[x].n === n; }); return k ? D.dpa[k] : null; }
+  var pendientesDup = D.eventosVis.filter(function (e) { return e._dup; }).length + (D.usuarios || []).filter(function (u) { return u.estado === 'PENDIENTE_APROBACION'; }).length;
+  var pendCierre = 0;
+  $('#app').innerHTML =
+    '<header><span class="logo-cab"><img src="' + LOGO_URL + '" alt="' + LOGO_ALT + '" onerror="this.parentNode.remove()"></span><h1>Levantamiento de información en territorio</h1><span class="corte">Datos al ' + esc(fecha(D.hora)) + '</span>' +
+    '<button id="bRec">Actualizar</button><button id="bExp">Exportar</button>' +
+    (esCoord() ? '<button class="coord" id="bCoord">Administración (' + (pendientesDup + pendCierre) + ')</button>' : '') +
+    '<span class="corte">' + esc(D.nombre || '') + (ROL === 'administrador' ? ' · administrador' : '') + '</span><button id="bSalir">Salir</button></header>' +
+    '<div class="filtros">' +
+    '<label>Fenómeno causal<select id="fFen"><option value="">Todos</option>' + (D.eventosAdversos || []).map(function (f) { return '<option>' + esc(f.n) + '</option>'; }).join('') + '</select></label>' +
+    '<label>Tipo de evento<select id="fTipo"></select></label>' +
+    '<label>Provincia<select id="fProv"><option value="">Todas</option>' + provs.map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('') + '</select></label>' +
+    '<label>Cantón<select id="fCanton"><option value="">Todos</option></select></label>' +
+    '<label>Parroquia<select id="fParr"><option value="">Todas</option></select></label>' +
+    '<label>Estado<select id="fEstado"><option value="">Todos</option>' + ESTADOS.map(function (c) { return '<option>' + c + '</option>'; }).join('') + '</select></label>' +
+    '<label>Registrado desde<input type="date" id="fDesde"></label><label>Hasta<input type="date" id="fHasta"></label>' +
+    '<label>Marcas<select id="fMarca"><option value="">Todas</option><option value="dup">Posibles duplicados</option><option value="manual">Ubicación manual</option></select></label>' +
+    '<button class="btn" id="fLimpiar">Quitar filtros</button></div>' +
+    '<div id="avisoFiltro"></div>' +
+    '<div class="grid"><div class="panel"><div id="mapa"></div></div><div class="panel" id="indicadores"></div></div>' +
+    '<div class="graficos" id="graficos"></div>' +
+    '<div style="padding:0 16px 24px"><div class="panel" id="tablaTerr"></div></div>';
+  $('#bRec').onclick = recargar;
+  $('#bSalir').onclick = function () { var c = CRED; guardarCred(null); if (c) cuenta('cerrarSesion', c).catch(function () {}); vistaAcceso('ingresar'); };
+  $('#bExp').onclick = vistaExportar;
+  if ($('#bCoord')) $('#bCoord').onclick = vistaCoordinacion;
+  // Cantones de la provincia elegida y parroquias del cantón elegido (si no hay provincia, los que tienen eventos)
+  function llenarCant() {
+    var pv = F.provincia ? dpaProv(F.provincia) : null;
+    var cs = pv ? Object.keys(pv.c).map(function (k) { return pv.c[k].n; }) : D.eventosVis.map(function (e) { return e['Cantón']; });
+    cs = cs.filter(function (x, i) { return x && cs.indexOf(x) === i; }).sort(function (a, b) { return a.localeCompare(b, 'es'); });
+    $('#fCanton').innerHTML = '<option value="">Todos</option>' + cs.map(function (c) { return '<option' + (F.canton === c ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('');
+  }
+  function llenarParr() {
+    var pv = F.provincia ? dpaProv(F.provincia) : null, ps = [];
+    if (pv && F.canton) Object.keys(pv.c).forEach(function (k) { if (pv.c[k].n === F.canton) ps = Object.keys(pv.c[k].p).map(function (x) { return pv.c[k].p[x]; }); });
+    else ps = D.eventosVis.filter(function (e) { return !F.canton || e['Cantón'] === F.canton; }).map(function (e) { return e['Parroquia']; });
+    ps = ps.filter(function (x, i) { return x && ps.indexOf(x) === i; }).sort(function (a, b) { return a.localeCompare(b, 'es'); });
+    $('#fParr').innerHTML = '<option value="">Todas</option>' + ps.map(function (p) { return '<option' + (F.parroquia === p ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('');
+  }
+  // Tipos del fenómeno elegido (o todos), más los nombres de fichas anteriores que existan en los datos
+  function llenarTipos() {
+    var h = '<option value="">Todos</option>';
+    (D.eventosAdversos || []).forEach(function (f) {
+      if (F.fen && f.n !== F.fen) return;
+      h += '<optgroup label="' + esc(f.n) + '">' + f.t.map(function (t) { return '<option value="' + esc(t.n) + '">' + esc(t.id + ' ' + t.n) + '</option>'; }).join('') + '</optgroup>';
+    });
+    Object.keys(D.eventoAnterior || {}).forEach(function (k) {
+      if ((!F.fen || fenomenoDe(k) === F.fen) && D.eventosVis.some(function (e) { return e['Tipo de Evento'] === k; })) h += '<option value="' + esc(k) + '">' + esc(k) + ' (fichas anteriores)</option>';
+    });
+    $('#fTipo').innerHTML = h; $('#fTipo').value = F.tipo || '';
+  }
+  $('#fFen').value = F.fen || ''; llenarTipos(); $('#fProv').value = F.provincia || '';
+  $('#fFen').onchange = function () { F.fen = this.value; F.tipo = ''; llenarTipos(); refrescar(); };
+  llenarCant();
+  $('#fTipo').onchange = function () { F.tipo = this.value; refrescar(); };
+  $('#fProv').onchange = function () { F.provincia = this.value; F.canton = ''; F.parroquia = ''; llenarCant(); llenarParr(); refrescar(); };
+  $('#fCanton').value = F.canton; $('#fEstado').value = F.estado; $('#fDesde').value = F.desde; $('#fHasta').value = F.hasta; $('#fMarca').value = F.marca;
+  llenarParr();
+  $('#fCanton').onchange = function () { F.canton = this.value; F.parroquia = ''; llenarParr(); refrescar(); };
+  $('#fParr').onchange = function () { F.parroquia = this.value; refrescar(); };
+  $('#fEstado').onchange = function () { F.estado = this.value; refrescar(); };
+  $('#fDesde').onchange = function () { F.desde = this.value; refrescar(); };
+  $('#fHasta').onchange = function () { F.hasta = this.value; refrescar(); };
+  $('#fMarca').onchange = function () { F.marca = this.value; refrescar(); };
+  $('#fLimpiar').onclick = function () { F = { fen: '', tipo: '', provincia: '', canton: '', parroquia: '', estado: '', desde: '', hasta: '', marca: '', cerrados: F.cerrados }; vistaPrincipal(); };
+  iniciarMapa();
+  refrescar();
+}
+function refrescar() {
+  var ev = filtrados();
+  var dups = ev.filter(function (e) { return e._dup; }).length;
+  $('#avisoFiltro').innerHTML = (hayFiltro() ? '<div class="aviso-filtro">Hay un filtro aplicado: las cifras no corresponden al total nacional.</div>' : '') +
+    (dups ? '<div class="aviso-dup">' + dups + ' evento(s) pendiente(s) de revisión como posible duplicado: sus cifras no se suman.</div>' : '');
+  pintarMapa(); pintarIndicadores(ev); pintarGraficos(ev); pintarTabla(ev);
+}
+
+// ---------------- Mapa ----------------
+function iniciarMapa() {
+  if (mapa) { mapa.remove(); mapa = null; }
+  mapa = L.map('mapa', { zoomAnimation: true }).setView([-1.6, -79.5], 6);
+  var base = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 18, attribution: 'Mapa © Esri, HERE, Garmin, OpenStreetMap' }).addTo(mapa);
+  // Respaldo: si el mapa base falla, se cambia a OpenStreetMap
+  var errBase = 0, respaldo = false;
+  base.on('tileerror', function () { if (respaldo || ++errBase < 4) return; respaldo = true; mapa.removeLayer(base); L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(mapa).bringToBack(); });
+  base.on('tileload', function () { errBase = 0; });
+  var sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imagen © Esri' });
+  capas.eventos = L.featureGroup().addTo(mapa);
+  var ctl = L.control.layers({ 'Mapa base': base, 'Imagen satelital': sat }, {}, { collapsed: true }).addTo(mapa);
+  if (PARROQUIAS_URL) fetch(PARROQUIAS_URL).then(function (r) { return r.ok ? r.json() : null; }).then(function (g) {
+    if (!g || !mapa) return;
+    var p = L.geoJSON(g, { renderer: L.canvas(), style: { color: '#64748b', weight: 1, dashArray: '2 4', fill: false }, interactive: false });
+    ctl.addOverlay(p, 'Límites parroquiales');
+  }).catch(function () {});
+  var ley = L.control({ position: 'bottomleft' });
+  ley.onAdd = function () {
+    var d = L.DomUtil.create('div', 'leyenda');
+    d.innerHTML = '<b>Estado del evento</b><br>' + ESTADOS.map(function (k) { return '<i style="background:' + COLOR[k] + '"></i>' + k; }).join('<br>') +
+      '<br><i style="background:#fff;border:2px dashed #b91c1c"></i>Posible duplicado (borde punteado)<br><i style="background:#fff;border:3px solid #555"></i>Ubicación manual (punto hueco)<br>' +
+      '<b>Elementos dibujados</b><br><span class="lz"></span>Área afectada<br><span class="lv"></span>Vía u otra línea afectada<br><span class="lc"></span>Cauce desbordado<br><span class="lp"></span>Punto crítico';
+    return d;
+  };
+  ley.addTo(mapa);
+}
+// Tipos dibujables. 'Área inundada' es el nombre anterior de 'Zona afectada'.
+function grupoGeo(t) { return t === 'Área inundada' ? 'Zona afectada' : t; }
+// Nombres en pantalla y en las exportaciones ('Zona afectada' se guarda así por compatibilidad)
+var NOMBRE_GEO = { 'Zona afectada': 'Área afectada', 'Tramo de vía': 'Vía afectada', 'Otra línea': 'Otra línea afectada' };
+function nombreGeo(t) { t = grupoGeo(t); return NOMBRE_GEO[t] || t; }
+// Geometrías vigentes de un evento: de cada tipo, las de la visita más reciente que envió ese tipo
+function geomVigentes(e) {
+  var orden = {}; e._visitas.forEach(function (v) { orden[v['ID Visita']] = v['Fecha Observación']; });
+  var propias = D.geometrias.filter(function (g) { return g['ID Evento'] === e['ID Evento'] && g['Vigente'] === 'SI' && (g['ID Visita'] in orden); });
+  var ult = {};
+  propias.forEach(function (g) { var t = grupoGeo(g['Tipo']), f = orden[g['ID Visita']]; if (!ult[t] || f > ult[t].f) ult[t] = { f: f, v: g['ID Visita'] }; });
+  return propias.filter(function (g) { return g['GeoJSON'] && ult[grupoGeo(g['Tipo'])].v === g['ID Visita']; });
+}
+function capaGeo(g, col, opc) {
+  opc = opc || {};
+  var t = grupoGeo(g['Tipo']), gj = JSON.parse(g['GeoJSON']);
+  return L.geoJSON(gj, {
+    style: t === 'Zona afectada' ? { color: col, weight: 2, fillColor: col, fillOpacity: .25, dashArray: opc.dup ? '6 4' : null }
+      : { color: col, weight: 6, opacity: .9, dashArray: t === 'Cauce desbordado' ? '12 8' : null },
+    pointToLayer: function (f, ll) { return L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="rombo" style="background:' + col + '"></div>', iconSize: [18, 18], iconAnchor: [9, 9] }) }); }
+  }).bindTooltip(esc(nombreGeo(t) + (g['Detalle'] ? ': ' + g['Detalle'] : '') + (g['Nota'] ? ' · ' + g['Nota'] : '')));
+}
+function medidaGeo(g) {
+  if (g['Área (m2)'] !== '' && g['Área (m2)'] != null) return fmt(g['Área (m2)']) + ' m²';
+  if (g['Longitud (m)'] !== '' && g['Longitud (m)'] != null) return fmt(g['Longitud (m)']) + ' m';
+  return '';
+}
+function pintarMapa() {
+  if (!mapa) return;
+  capas.eventos.clearLayers();
+  var ev = filtrados().filter(function (e) { return F.cerrados || !e._cerrado; });
+  ev.forEach(function (e) {
+    var est = e._cerrado ? 'Cerrado' : e['Estado Vigente'], col = COLOR[est] || '#555';
+    geomVigentes(e).forEach(function (g) {
+      capaGeo(g, col, { dup: e._dup }).on('click', function () { abrirEvento(e['ID Evento']); }).addTo(capas.eventos);
+    });
+    var manual = e['Método Ubicación'] === 'Manual';
+    L.circleMarker([Number(e['Latitud']), Number(e['Longitud'])], {
+      radius: 9, color: e._dup ? '#b91c1c' : (manual ? col : '#fff'), weight: e._dup || manual ? 3 : 2, dashArray: e._dup ? '3 3' : null,
+      fillColor: manual ? '#fff' : col, fillOpacity: 1
+    }).bindTooltip(esc(e['Sector'] || e['ID Evento']) + ' · ' + esc(est)).on('click', function () { abrirEvento(e['ID Evento']); }).addTo(capas.eventos);
+  });
+  if (ev.length) mapa.fitBounds(capas.eventos.getBounds().pad(0.2), { maxZoom: 16 });
+}
+
+// ---------------- Indicadores ----------------
+function kpi(r, et, cov) {
+  return '<div class="kpi"><div class="n">' + fmt(r.s) + '</div><div class="r">' + esc(et) + '</div>' +
+    (cov && r.con < r.tot ? '<div class="c">dato de ' + r.con + ' de ' + r.tot + ' eventos</div>' : '') + '</div>';
+}
+function pintarIndicadores(ev) {
+  var base = ev.filter(function (e) { return !e._dup; });
+  var cuenta = function (fn) { return base.filter(fn).length; };
+  var hay = function (campo, val) { return cuenta(function (e) { return e._ultima[campo] === val; }); };
+  var area = 0, km = 0;
+  base.forEach(function (e) { geomVigentes(e).forEach(function (g) {
+    var t = grupoGeo(g['Tipo']);
+    if (t === 'Zona afectada') area += Number(g['Área (m2)']) || 0;
+    if (t === 'Tramo de vía') km += (Number(g['Longitud (m)']) || 0) / 1000;
+  }); });
+  var k = function (n, et, sub, col) { return '<div class="kpi"><div class="n"' + (col ? ' style="color:' + col + '"' : '') + '>' + n + '</div><div class="r">' + esc(et) + '</div>' + (sub ? '<div class="c">' + esc(sub) + '</div>' : '') + '</div>'; };
+  var sinVerP = hay('Hay Personas Afectadas', 'No se pudo verificar') + cuenta(function (e) { return !e._ultima['Hay Personas Afectadas']; });
+  var sinVerV = hay('Hay Viviendas Afectadas', 'No se pudo verificar') + cuenta(function (e) { return !e._ultima['Hay Viviendas Afectadas']; });
+  $('#indicadores').innerHTML =
+    '<h2>Indicadores ' + i('reglas') + '</h2>' +
+    '<div class="bloque-t">Eventos ' + i('estado') + '</div><div class="kpis">' +
+    k(base.length, 'Eventos registrados') +
+    ESTADOS.map(function (s) { return k(cuenta(function (e) { return e['Estado Vigente'] === s; }), { 'Activo': 'Eventos activos', 'Sin evolución': 'Eventos sin evolución' }[s], '', COLOR[s]); }).join('') +
+    k((area / 10000).toFixed(1).replace('.', ','), 'Hectáreas de zonas afectadas dibujadas') +
+    '</div><div class="bloque-t">Afectación observada ' + i('afectacion') + '</div><div class="kpis">' +
+    k(hay('Hay Personas Afectadas', 'Sí'), 'Eventos con personas afectadas', sinVerP ? sinVerP + ' sin verificar' : '') +
+    k(hay('Hay Viviendas Afectadas', 'Sí'), 'Eventos con viviendas afectadas', sinVerV ? sinVerV + ' sin verificar' : '') +
+    k(hay('Hay Infraestructura Esencial Afectada', 'Sí'), 'Eventos con infraestructura esencial afectada', (function () {
+      var n = { 'Institución educativa': 0, 'Centro de salud': 0 };
+      base.forEach(function (e) { String(e._ultima['Infraestructura Esencial Afectada'] || '').split('; ').forEach(function (x) { if (x in n) n[x]++; }); });
+      return 'instituciones educativas en ' + n['Institución educativa'] + ', centros de salud en ' + n['Centro de salud'];
+    })()) +
+    k(cuenta(function (e) { return e._ultima['Vía de Acceso'] === 'Cerrada'; }), 'Sitios con vía cerrada', km.toFixed(2).replace('.', ',') + ' km de tramos dibujados') +
+    k(cuenta(function (e) { return e._ultima['Agua Potable'] === 'Sin servicio'; }), 'Sitios sin agua potable') +
+    k(cuenta(function (e) { return e._ultima['Energía Eléctrica'] === 'Sin servicio'; }), 'Sitios sin energía eléctrica') + '</div>' +
+    (function () {
+      var n = {}; base.forEach(function (e) { var c = e._fen + '|' + e['Tipo de Evento']; n[c] = (n[c] || 0) + 1; });
+      var ks = Object.keys(n).sort(function (a, b) { return n[b] - n[a]; });
+      if (!ks.length) return '';
+      return '<div class="bloque-t">Eventos por tipo de evento adverso</div><table><thead><tr><th>Fenómeno causal</th><th>Tipo de evento</th><th>Eventos</th></tr></thead><tbody>' +
+        ks.map(function (c) { var x = c.split('|'); return '<tr><td>' + esc(x[0]) + '</td><td>' + esc(etiquetaEvento(x[1], '')) + '</td><td>' + n[c] + '</td></tr>'; }).join('') + '</tbody></table>';
+    })();
+}
+
+// ---------------- Tabla territorial ----------------
+function pintarTabla(ev) {
+  var filas = {};
+  ev.forEach(function (e) { if (e._dup) return; var k = e['Provincia'] + '|' + e['Cantón'] + '|' + e['Parroquia']; (filas[k] = filas[k] || []).push(e); });
+  var cab = ['Provincia', 'Cantón', 'Parroquia', 'Eventos', 'Activos', 'Sin evolución', 'Con personas afectadas', 'Con viviendas afectadas', 'Zonas afectadas (ha)'];
+  var cuerpo = Object.keys(filas).sort().map(function (k) {
+    var l = filas[k], c = function (fn) { return l.filter(fn).length; }, area = 0;
+    l.forEach(function (e) { geomVigentes(e).forEach(function (g) { if (grupoGeo(g['Tipo']) === 'Zona afectada') area += Number(g['Área (m2)']) || 0; }); });
+    return '<tr><td>' + k.split('|').map(esc).join('</td><td>') + '</td><td>' + [l.length,
+      c(function (e) { return e['Estado Vigente'] === 'Activo'; }), c(function (e) { return e['Estado Vigente'] === 'Sin evolución'; }),
+      c(function (e) { return e._ultima['Hay Personas Afectadas'] === 'Sí'; }), c(function (e) { return e._ultima['Hay Viviendas Afectadas'] === 'Sí'; }),
+      (area / 10000).toFixed(1).replace('.', ',')].join('</td><td>') + '</td></tr>';
+  }).join('');
+  $('#tablaTerr').innerHTML = '<h2>Eventos por provincia, cantón y parroquia</h2><div style="overflow:auto"><table><thead><tr>' + cab.map(function (c) { return '<th>' + c + '</th>'; }).join('') + '</tr></thead><tbody>' + (cuerpo || '<tr><td colspan="9">Sin eventos</td></tr>') + '</tbody></table></div>';
+}
+
+// ---------------- Gráficos ----------------
+function cortes(ev, horas) {
+  var obs = [];
+  ev.forEach(function (e) { e._visitas.forEach(function (v) { obs.push(v['Fecha Observación']); }); });
+  if (!obs.length) return [];
+  obs.sort();
+  var paso = horas * 3600e3, ini = new Date(obs[0].replace(' ', 'T') + '-05:00').getTime();
+  ini = Math.floor(ini / paso) * paso + paso;
+  var fin = Date.now(), out = [];
+  for (var t = ini; t < fin + paso; t += paso) out.push(Math.min(t, fin));
+  return out;
+}
+function local(t) {
+  var d = new Date(t - 5 * 3600e3).toISOString();
+  return d.slice(0, 10) + ' ' + d.slice(11, 19);
+}
+function estadoEn(e, tl) {
+  if (e._cerrado && e['Fecha Cierre'] && e['Fecha Cierre'] <= tl) return 'Cerrado';
+  var v = null; e._visitas.forEach(function (x) { if (x['Fecha Observación'] <= tl) v = x; });
+  return v ? v['Estado del Evento'] : null;
+}
+function visitaEn(e, tl) { var v = null; e._visitas.forEach(function (x) { if (x['Fecha Observación'] <= tl) v = x; }); return v; }
+var modoCorte = 6;
+function pintarGraficos(ev) {
+  Object.keys(graficos).forEach(function (k) { graficos[k].destroy(); }); graficos = {};
+  var base = ev.filter(function (e) { return !e._dup; });
+  var ts = cortes(base, modoCorte);
+  var etq = ts.map(function (t) { var s = local(t); return modoCorte === 24 ? s.slice(8, 10) + '/' + s.slice(5, 7) : s.slice(8, 10) + '/' + s.slice(5, 7) + ' ' + s.slice(11, 16); });
+  var serie = function (fn) { return ts.map(function (t) { var tl = local(t); return fn(tl); }); };
+  var cuentaEn = function (campo, val) {
+    return serie(function (tl) { return base.filter(function (e) { var v = visitaEn(e, tl); return v && v[campo] === val; }).length; });
+  };
+  $('#graficos').innerHTML =
+    '<div style="grid-column:1/-1;display:flex;gap:8px;align-items:center"><b>Cortes:</b><button class="btn' + (modoCorte === 6 ? ' p' : '') + '" onclick="modoCorte=6;refrescar()">cada 6 horas</button><button class="btn' + (modoCorte === 24 ? ' p' : '') + '" onclick="modoCorte=24;refrescar()">por día</button>' + i('graficos') + '</div>' +
+    g('g1', 'Evolución del número de eventos según el estado del fenómeno', 'Barras apiladas con los colores del mapa. Activo: el fenómeno continúa. Sin evolución: se detuvo, aunque persistan consecuencias.') +
+    g('g2', 'Evolución del número de eventos con personas afectadas y con viviendas afectadas', 'Cuenta los eventos cuya última visita, en cada corte, registró afectación (Sí). No son cifras de personas ni de viviendas.') +
+    g('g3', 'Número de eventos por parroquia según el estado del fenómeno', 'Situación de la última visita de cada evento.');
+  if (!window.Chart) return;
+  var opts = function (apilado, titY) {
+    return { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } },
+      scales: { x: { stacked: apilado }, y: { stacked: apilado, beginAtZero: true, ticks: { precision: 0 }, title: { display: true, text: titY } } } };
+  };
+  graficos.g1 = new Chart($('#g1'), { type: 'bar', data: { labels: etq, datasets: ESTADOS.map(function (k) {
+    return { label: k, backgroundColor: COLOR[k], data: serie(function (tl) { return base.filter(function (e) { return estadoEn(e, tl) === k; }).length; }) };
+  }) }, options: opts(true, 'Eventos') });
+  graficos.g2 = new Chart($('#g2'), { type: 'line', data: { labels: etq, datasets: [
+    { label: 'Eventos con personas afectadas', data: cuentaEn('Hay Personas Afectadas', 'Sí'), borderColor: '#4e79a7', backgroundColor: '#4e79a7', tension: .2 },
+    { label: 'Eventos con viviendas afectadas', data: cuentaEn('Hay Viviendas Afectadas', 'Sí'), borderColor: '#e15759', backgroundColor: '#e15759', tension: .2 }] }, options: opts(false, 'Eventos') });
+  var parr = {}; base.forEach(function (e) { var p = e['Parroquia'] + ' (' + e['Cantón'] + ')'; parr[p] = parr[p] || {}; parr[p][e['Estado Vigente']] = (parr[p][e['Estado Vigente']] || 0) + 1; });
+  var tot = function (p) { return ESTADOS.reduce(function (s, k) { return s + (parr[p][k] || 0); }, 0); };
+  var ps = Object.keys(parr).sort(function (a, b) { return tot(b) - tot(a); }).slice(0, 25);
+  graficos.g3 = new Chart($('#g3'), { type: 'bar', data: { labels: ps, datasets: ESTADOS.map(function (k) {
+    return { label: k, backgroundColor: COLOR[k], data: ps.map(function (p) { return parr[p][k] || 0; }) };
+  }) }, options: Object.assign(opts(true, 'Eventos'), { indexAxis: 'y', scales: { x: { stacked: true, beginAtZero: true, ticks: { precision: 0 }, title: { display: true, text: 'Eventos' } }, y: { stacked: true } } }) });
+}
+function g(id, t, p) { return '<div class="grafico"><h3>' + esc(t) + '</h3><p>' + esc(p) + '</p><div class="lienzo"><canvas id="' + id + '"></canvas></div></div>'; }
+
+// ---------------- Ficha del evento ----------------
+var CAMPOS_FICHA = ['Estado del Evento', 'Nivel del Agua', 'Tendencia del Agua', 'Origen',
+  'Hay Personas Afectadas', 'Hay Viviendas Afectadas', 'Descripción de la Afectación',
+  'Agua Potable', 'Alcantarillado o Pozos Sépticos', 'Energía Eléctrica', 'Telefonía e Internet', 'Vía de Acceso',
+  'Hay Infraestructura Esencial Afectada', 'Infraestructura Esencial Afectada', 'Otra Infraestructura Afectada',
+  'Necesidades Inmediatas'];
+var capaVersion = null;
+function abrirEvento(id) {
+  var e = D.eventosVis.find(function (x) { return x['ID Evento'] === id; }); if (!e) return;
+  var vs = e._visitas, u = e._ultima, ant = vs[vs.length - 2] || null;
+  var est = e._cerrado ? 'Cerrado' : e['Estado Vigente'];
+  var marcas = '';
+  if (e._dup) marcas += '<span class="chip rojo">Posible duplicado de ' + esc(e['Candidatos Duplicado']) + '</span>';
+  if (e['Método Ubicación'] === 'Manual') marcas += '<span class="chip amb">Ubicación manual</span>';
+  if (e['Evento Vinculado']) marcas += '<span class="chip azul" style="cursor:pointer" onclick="abrirEvento(\'' + esc(e['Evento Vinculado']) + '\')">Recurrencia de ' + esc(e['Evento Vinculado']) + '</span>';
+  var vigente = CAMPOS_FICHA.map(function (c) {
+    var v = u[c]; if (v === '' || v == null) v = null;
+    var d = '';
+    if (ant && typeof v === 'number' && ant[c] !== '' && ant[c] != null && v !== Number(ant[c])) { var df = v - Number(ant[c]); d = '<span class="delta ' + (df > 0 ? 'sube' : 'baja') + '">' + (df > 0 ? '+' : '') + df + '</span>'; }
+    return '<tr><td>' + esc(c) + '</td><td>' + (v == null ? '<span class="muted">sin dato</span>' : esc(v)) + d + '</td></tr>';
+  }).join('');
+  var hist = vs.slice().reverse().map(function (v, k, arr) {
+    var prev = arr[k + 1];
+    var cambios = prev ? CAMPOS_FICHA.filter(function (c) { return String(v[c]) !== String(prev[c]); }).map(function (c) { return esc(c) + ': ' + esc(prev[c] === '' ? 'sin dato' : prev[c]) + ' → ' + esc(v[c] === '' ? 'sin dato' : v[c]); }) : ['Registro inicial'];
+    var orig = '';
+    if (v['Corregida'] === 'SI') { try { var o = JSON.parse(v['Valores Originales']); orig = '<div class="chip amb" title="' + esc(Object.keys(o).map(function (k) { return k + ': ' + o[k]; }).join('; ')) + '">Corregida por ' + esc(v['Corregida Por']) + ' · original: ' + esc(Object.keys(o).map(function (k) { return k + ' ' + o[k]; }).join('; ')) + '</div>'; } catch (x) {} }
+    return '<div class="visita"><div class="cab">' + esc(fecha(v['Fecha Observación'])) + ' · ' + esc(v['Tipo']) + ' · ' + esc(v['Técnico']) + ' · <span style="color:' + (COLOR[v['Estado del Evento']] || '#333') + '">' + esc(v['Estado del Evento']) + '</span></div>' +
+      '<div class="cambios">' + cambios.join('<br>') + '</div>' + (v['Justificación de Baja'] ? '<div class="muted">Justificación de baja: ' + esc(v['Justificación de Baja']) + '</div>' : '') +
+      (v['Descripción'] ? '<div>“' + esc(v['Descripción']) + '”</div>' : '') + orig +
+      (esCoord() ? '<button class="btn" style="margin-top:4px" onclick="corregirVisita(\'' + esc(v['ID Visita']) + '\')">Corregir</button>' : '') + '</div>';
+  }).join('');
+  var versiones = vs.filter(function (v) { return D.geometrias.some(function (g) { return g['ID Visita'] === v['ID Visita'] && g['Vigente'] === 'SI' && g['GeoJSON']; }); });
+  var dib = geomVigentes(e);
+  var listaDib = dib.length ? '<table>' + dib.map(function (g) {
+    return '<tr><td>' + esc(nombreGeo(g['Tipo']) + (g['Detalle'] ? ': ' + g['Detalle'] : '')) + (g['Nota'] ? '<br><span class="muted">' + esc(g['Nota']) + '</span>' : '') + '</td><td>' + esc(medidaGeo(g)) + '</td></tr>';
+  }).join('') + '</table>' : '<p class="muted">Solo el punto del sitio.</p>';
+  var fotosEv = D.fotos.filter(function (f) { return f.evento === id; });
+  $('#lateral').innerHTML = '<button class="cerrar" onclick="cerrarLateral()">Cerrar ✕</button>' +
+    '<h2 style="margin:0 0 4px">' + esc(e['Sector'] || 'Sin sector') + '</h2><div class="muted">' + esc(e._fen) + ' · <b>' + esc(e._evento) + '</b> · ' + esc(e['Parroquia']) + ', ' + esc(e['Cantón']) + ', ' + esc(e['Provincia']) + ' · ' + esc(e['ID Evento']) + '</div>' +
+    '<div style="margin:8px 0"><span class="chip estado" style="background:' + COLOR[est] + '">' + esc(est) + '</span>' + marcas + '</div>' +
+    '<div class="muted">Última visita ' + esc(fecha(u['Fecha Observación'])) + ' por ' + esc(u['Técnico']) + '</div>' +
+    '<h3>Situación vigente</h3><table>' + vigente + '</table>' +
+    '<h3>Zonas y elementos dibujados (' + dib.length + ')</h3>' + listaDib +
+    (versiones.length > 1 ? '<h3>Geometría por visita</h3><select id="selVer">' + versiones.map(function (v) { return '<option value="' + esc(v['ID Visita']) + '">' + esc(fecha(v['Fecha Observación'])) + '</option>'; }).join('') + '</select> <button class="btn" onclick="verVersion()">Ver en el mapa</button>' : '') +
+    '<h3>Fotos (' + fotosEv.length + ')</h3><div class="fotos" id="fotosEv">' + fotosEv.map(function (f) { return '<img data-arch="' + esc(f.archivo) + '" alt="' + esc(f.etiqueta) + '" title="' + esc(f.etiqueta + ' ' + fecha(f.fecha)) + '">'; }).join('') + '</div>' +
+    '<h3>Historial</h3><div class="linea-t">' + hist + '</div>';
+  $('#lateral').classList.add('ver');
+  $$('#fotosEv img').forEach(function (img) {
+    llamar('visorFoto', CRED, img.getAttribute('data-arch'), true).then(function (src) { img.src = src; });
+    img.onclick = function () { cargando(true); llamar('visorFoto', CRED, img.getAttribute('data-arch'), false).then(function (src) { cargando(false); modal('<img src="' + src + '" style="width:100%"><p>' + esc(img.title) + '</p><button class="btn p" onclick="cerrarModal()">Cerrar</button>'); }); };
+  });
+}
+function cerrarLateral() { $('#lateral').classList.remove('ver'); if (capaVersion) { mapa.removeLayer(capaVersion); capaVersion = null; } }
+function verVersion() {
+  var id = $('#selVer').value; if (capaVersion) mapa.removeLayer(capaVersion);
+  capaVersion = L.featureGroup().addTo(mapa);
+  D.geometrias.forEach(function (g) { if (g['ID Visita'] === id && g['Vigente'] === 'SI' && g['GeoJSON']) capaGeo(g, '#111').addTo(capaVersion); });
+  if (capaVersion.getLayers().length) mapa.fitBounds(capaVersion.getBounds().pad(0.5));
+}
+
+// ---------------- Corrección por el administrador ----------------
+var CIFRAS_EDIT = [];
+function corregirVisita(idV) {
+  var v = D.visitas.find(function (x) { return x['ID Visita'] === idV; });
+  var m = modal('<h2>Corregir visita del ' + esc(fecha(v['Fecha Observación'])) + '</h2><p class="muted">Corrige un error de registro: reemplaza el valor de esta visita y conserva el original. No use corrección para un cambio real de la situación.</p>' +
+    '<div class="par">' + ['Hay Personas Afectadas', 'Hay Viviendas Afectadas'].map(function (c) {
+      return '<label>' + esc(c.replace('Hay ', '¿Hay ').toLowerCase().replace('¿hay', '¿Hay') + '?') + '<br><select data-c="' + esc(c) + '" style="width:100%;padding:6px">' +
+        D.catalogos['Afectación'].map(function (o) { return '<option' + (v[c] === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></label>'; }).join('') +
+    '<label>Estado del evento<br><select data-c="Estado del Evento" style="width:100%;padding:6px">' + D.catalogos['Estado del Evento'].map(function (o) { return '<option' + (v['Estado del Evento'] === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></label>' +
+    '<label>Sector<br><input data-c="Sector" value="' + esc(v['Sector']) + '" style="width:100%;padding:6px"></label>' +
+    (v['Tipo'] === 'Registro inicial' ? '<label>Tipo de evento adverso<br><select data-c="Tipo de Evento" id="cTipo" style="width:100%;padding:6px">' +
+      (tipoCat(v['Tipo de Evento']) ? '' : '<option value="' + esc(v['Tipo de Evento']) + '" selected>' + esc(v['Tipo de Evento'] || 'Sin tipo') + ' (ficha anterior)</option>') +
+      (D.eventosAdversos || []).map(function (f) { return '<optgroup label="' + esc(f.n) + '">' + f.t.map(function (t) { return '<option value="' + esc(t.n) + '"' + (t.n === v['Tipo de Evento'] ? ' selected' : '') + '>' + esc(t.id + ' ' + t.n) + '</option>'; }).join('') + '</optgroup>'; }).join('') +
+      '</select></label><label>Subtipo<br><select data-c="Subtipo" id="cSub" style="width:100%;padding:6px"></select></label>' : '') +
+    '<label style="grid-column:1/-1">Descripción de la afectación<br><textarea data-c="Descripción de la Afectación" style="width:100%;padding:6px" rows="3">' + esc(v['Descripción de la Afectación'] || '') + '</textarea></label></div>' +
+    '<p id="mErr" style="color:var(--error)"></p><div style="display:flex;gap:8px"><button class="btn" onclick="cerrarModal()">Cancelar</button><button class="btn p" id="mOk">Guardar corrección</button></div>');
+  // Subtipos del tipo elegido en la corrección
+  function llenarSub() {
+    if (!$('#cTipo', m)) return;
+    var t = tipoCat($('#cTipo', m).value), act = $('#cTipo', m).value === v['Tipo de Evento'] ? (v['Subtipo'] || '') : '';
+    var ops = t && t.sub.length ? [['', 'Sin subtipo']].concat(t.sub.map(function (x) { return [x[1], x[0] + ' ' + x[1]]; })).concat([['No determinado', 'No determinado']]) : [['', 'Este tipo no tiene subtipos']];
+    $('#cSub', m).innerHTML = ops.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === act ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('');
+  }
+  if ($('#cTipo', m)) { llenarSub(); $('#cTipo', m).onchange = llenarSub; }
+  $('#mOk', m).onclick = function () {
+    var cambios = {};
+    $$('[data-c]', m).forEach(function (inp) {
+      var c = inp.getAttribute('data-c'), val = inp.value.trim();
+      var nuevo = CIFRAS_EDIT.indexOf(c) >= 0 ? (val === '' ? '' : Number(val)) : val;
+      if (String(nuevo) !== String(v[c] == null ? '' : v[c])) cambios[c] = nuevo;
+    });
+    if (!Object.keys(cambios).length) return cerrarModal();
+    cargando(true);
+    llamar('coordCorregir', CRED, idV, cambios).then(function () { cargando(false); cerrarModal(); var id = v['ID Evento']; recargar().then(function () { abrirEvento(id); }); })
+      .catch(function (e) { cargando(false); $('#mErr').textContent = e.message; });
+  };
+}
+
+// ---------------- Coordinación ----------------
+var tabCoord = 'dup';
+function vistaCoordinacion() {
+  var dups = D.eventosVis.filter(function (e) { return e._dup; });
+  var cierres = D.eventosVis.filter(function (e) { return e['Estado Cierre'] === 'SOLICITADO'; });
+  var cerrados = D.eventosVis.filter(function (e) { return e._cerrado; });
+  var usPend = (D.usuarios || []).filter(function (u) { return u.estado === 'PENDIENTE_APROBACION'; });
+  var h = '<button class="cerrar" onclick="cerrarLateral()">Cerrar ✕</button><h2 style="margin-top:0">Administración</h2><div class="tabs">' +
+    [['dup', 'Posibles duplicados (' + dups.length + ')']].concat(D.adminUsuarios ? [['usu', 'Usuarios (' + usPend.length + ' por aprobar)']] : []).concat([['bit', 'Bitácora']]).map(function (t) {
+      return '<button class="btn' + (tabCoord === t[0] ? ' sel' : '') + '" onclick="tabCoord=\'' + t[0] + '\';vistaCoordinacion()">' + t[1] + '</button>';
+    }).join('') + '</div>';
+  if (tabCoord === 'dup') h += dups.map(function (e) {
+    return (e['Candidatos Duplicado'] || '').split(', ').filter(String).map(function (cid) {
+      var c = D.eventosVis.find(function (x) { return x['ID Evento'] === cid; }) || D.eventos.find(function (x) { return x['ID Evento'] === cid; });
+      if (!c) return '';
+      var d = Math.round(dist(e, c));
+      return '<div class="panel" style="margin-bottom:10px"><b>' + esc(e['ID Evento']) + '</b> está a ' + d + ' m de <b>' + esc(cid) + '</b>' +
+        '<div class="par" style="margin-top:8px">' + resumenEv(e) + resumenEv(c) + '</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">' +
+        '<button class="btn p" onclick="fusionar(\'' + e['ID Evento'] + '\',\'' + cid + '\')">Es el mismo: conservar ' + esc(cid) + '</button>' +
+        '<button class="btn p" onclick="fusionar(\'' + cid + '\',\'' + e['ID Evento'] + '\')">Es el mismo: conservar ' + esc(e['ID Evento']) + '</button>' +
+        '<button class="btn" onclick="distintos(\'' + e['ID Evento'] + '\')">Son distintos</button></div></div>';
+    }).join('');
+  }).join('') || '<p class="muted">No hay duplicados pendientes.</p>';
+  if (tabCoord === 'cie') h += cierres.map(function (e) {
+    return '<div class="panel" style="margin-bottom:10px">' + resumenEv(e) + '<p><b>Motivo:</b> ' + esc(e['Motivo Cierre']) + '</p><div style="display:flex;gap:8px;flex-wrap:wrap">' +
+      '<button class="btn p" onclick="confirmarCierre(\'' + e['ID Evento'] + '\')">Confirmar cierre</button>' +
+      '<select id="rz-' + e['ID Evento'] + '">' + D.catalogos['Rechazo de Cierre'].map(function (o) { return '<option>' + o + '</option>'; }).join('') + '</select>' +
+      '<button class="btn r" onclick="rechazarCierre(\'' + e['ID Evento'] + '\')">Rechazar</button></div></div>';
+  }).join('') || '<p class="muted">No hay cierres solicitados.</p>';
+  if (tabCoord === 'usu' && D.adminUsuarios) {
+    var nombreEstado = { PENDIENTE_APROBACION: 'Por aprobar', HABILITADO: 'Habilitado', DESHABILITADO: 'Deshabilitado', PENDIENTE_VERIFICACION: 'Sin verificar el correo' };
+    var orden = { PENDIENTE_APROBACION: 0, HABILITADO: 1, PENDIENTE_VERIFICACION: 2, DESHABILITADO: 3 };
+    var us = (D.usuarios || []).slice().sort(function (a, b) { return (orden[a.estado] - orden[b.estado]) || (a.nombre < b.nombre ? -1 : 1); });
+    h += '<p class="muted">Los correos @gestionderiesgos.gob.ec se habilitan al verificar el correo; los demás esperan su aprobación. El cargo, la dirección y quién administra usuarios se cambian en la ' +
+      (D.matrizUsuarios ? '<a href="' + esc(D.matrizUsuarios) + '" target="_blank" rel="noopener">matriz de usuarios</a>' : 'matriz de usuarios') + '.</p>' +
+      '<table><thead><tr><th>Nombre</th><th>Unidad y cargo</th><th>Estado</th><th></th></tr></thead><tbody>' + us.map(function (u) {
+        var btn = '';
+        if (u.estado === 'PENDIENTE_APROBACION') btn = '<button class="btn p" onclick="usuario(\'' + esc(u.correo) + '\',\'aprobar\')">Aprobar</button> <button class="btn r" onclick="usuario(\'' + esc(u.correo) + '\',\'deshabilitar\')">Rechazar</button>';
+        else if (u.estado === 'HABILITADO') btn = '<button class="btn r" onclick="usuario(\'' + esc(u.correo) + '\',\'deshabilitar\')">Deshabilitar</button>';
+        else if (u.estado === 'DESHABILITADO') btn = '<button class="btn" onclick="usuario(\'' + esc(u.correo) + '\',\'habilitar\')">Habilitar</button>';
+        return '<tr><td style="text-align:left">' + esc(u.nombre) + '<br><span class="muted">' + esc(u.correo) + '</span></td><td style="text-align:left">' + esc(u.institucion) +
+          '</td><td style="text-align:left">' + esc(nombreEstado[u.estado] || u.estado) + (u.ultimoAcceso ? '<br><span class="muted">último acceso ' + esc(fecha(u.ultimoAcceso)) + '</span>' : '') + '</td><td>' + btn + '</td></tr>';
+      }).join('') + '</tbody></table>' + (us.length ? '' : '<p class="muted">Aún no hay usuarios registrados.</p>');
+  }
+  if (tabCoord === 'cer') h += cerrados.map(function (e) {
+    return '<div class="panel" style="margin-bottom:10px">' + resumenEv(e) + '<p class="muted">Cerrado el ' + esc(fecha(e['Fecha Cierre'])) + '</p><button class="btn" onclick="reabrir(\'' + e['ID Evento'] + '\')">Reabrir (cerrado por error)</button></div>';
+  }).join('') || '<p class="muted">No hay eventos cerrados.</p>';
+  if (tabCoord === 'bit') h += '<table><thead><tr><th>Fecha</th><th>Acción</th><th>Detalle</th><th></th></tr></thead><tbody>' + D.bitacora.slice().reverse().map(function (b) {
+    var puede = b['Acción'] === 'Fusionar eventos' && b['Deshecha'] !== 'SI';
+    return '<tr><td>' + esc(fecha(b['Fecha'])) + '</td><td>' + esc(b['Acción']) + '</td><td style="text-align:left">' + esc(b['Detalle']) + (b['Deshecha'] === 'SI' ? ' (deshecha)' : '') + '</td><td>' +
+      (puede ? '<button class="btn r" onclick="deshacer(' + b._fila + ')">Deshacer</button>' : '') + '</td></tr>';
+  }).join('') + '</tbody></table>';
+  $('#lateral').innerHTML = h; $('#lateral').classList.add('ver');
+}
+function dist(a, b) {
+  var R = 6371008.8, r = Math.PI / 180, la1 = Number(a['Latitud']), lo1 = Number(a['Longitud']), la2 = Number(b['Latitud']), lo2 = Number(b['Longitud']);
+  var x = Math.pow(Math.sin((la2 - la1) * r / 2), 2) + Math.cos(la1 * r) * Math.cos(la2 * r) * Math.pow(Math.sin((lo2 - lo1) * r / 2), 2);
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+function resumenEv(e) {
+  var u = e._ultima || {};
+  var nf = D.fotos.filter(function (f) { return f.evento === e['ID Evento']; }).length;
+  return '<div style="border:1px solid var(--linea);border-radius:8px;padding:8px;font-size:13px"><b>' + esc(e['ID Evento']) + '</b><br>' + esc(e['Sector']) + ' · ' + esc(e['Parroquia']) +
+    '<br>Registrado ' + esc(fecha(e['Fecha Registro'])) + ' por ' + esc(e['Técnico Registro']) + '<br>Estado: ' + esc(e['Estado Vigente']) +
+    '<br>Personas afectadas: ' + esc(u['Hay Personas Afectadas'] || 'sin dato') + ' · viviendas afectadas: ' + esc(u['Hay Viviendas Afectadas'] || 'sin dato') + ' · fotos ' + nf +
+    '<br><a href="#" onclick="abrirEvento(\'' + e['ID Evento'] + '\');return false">Ver ficha</a></div>';
+}
+function accion(fn) { var a = Array.prototype.slice.call(arguments, 1); cargando(true); return llamar.apply(null, [fn, CRED].concat(a)).then(function () { return recargar(); }).then(vistaCoordinacion).catch(function (e) { cargando(false); alert(e.message); }); }
+function fusionar(sec, pri) { if (confirm('¿Fusionar ' + sec + ' en ' + pri + '? Las visitas de ' + sec + ' pasan al historial de ' + pri + '. Se puede deshacer desde la bitácora.')) accion('coordResolverDuplicado', sec, pri, true); }
+function distintos(id) { accion('coordResolverDuplicado', id, '', false); }
+function confirmarCierre(id) { accion('coordConfirmarCierre', id); }
+function rechazarCierre(id) { accion('coordRechazarCierre', id, $('#rz-' + id).value); }
+function usuario(correo, acc) {
+  var t = { aprobar: '¿Aprobar el acceso de ' + correo + '?', deshabilitar: '¿Quitar el acceso de ' + correo + '? Sus fichas ya enviadas se conservan.', habilitar: '¿Habilitar nuevamente a ' + correo + '?',
+            hacerCoordinador: '¿Dar rol de coordinador a ' + correo + '? Podrá aprobar usuarios, resolver duplicados, cerrar eventos y corregir datos.', quitarCoordinador: '¿Quitar el rol de coordinador a ' + correo + '?' };
+  if (confirm(t[acc])) accion('coordUsuario', correo, acc);
+}
+function reabrir(id) { if (confirm('¿Reabrir ' + id + '?')) accion('coordReabrir', id); }
+function deshacer(fila) { if (confirm('¿Deshacer esta fusión?')) accion('coordDeshacer', fila); }
+
+// ---------------- Shapefile (SHP + SHX + DBF + PRJ + CPG) en un ZIP, sin librerías ----------------
+// Geometrías en WGS84 (EPSG:4326). Admite Point, LineString y Polygon (con o sin huecos).
+var SHP = (function () {
+  var PRJ = 'GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]';
+  var TIPO = { Point: 1, LineString: 3, Polygon: 5 };
+  var te = new TextEncoder();
+
+  function areaFirmada(r) { var a = 0; for (var i = 0, j = r.length - 1; i < r.length; j = i++) a += (r[j][0] - r[i][0]) * (r[j][1] + r[i][1]); return a / 2; }
+  function cerrar(r) { var a = r[0], b = r[r.length - 1]; return a[0] === b[0] && a[1] === b[1] ? r : r.concat([a]); }
+  // En shapefile el anillo exterior va en sentido horario y los huecos en antihorario
+  function partes(g) {
+    if (g.type === 'LineString') return [g.coordinates];
+    if (g.type === 'Polygon') return g.coordinates.map(function (r, i) {
+      r = cerrar(r); var horario = areaFirmada(r) < 0;
+      return (i === 0) === horario ? r : r.slice().reverse();
+    });
+    return null;
+  }
+  function caja(pts) {
+    var c = [Infinity, Infinity, -Infinity, -Infinity];
+    pts.forEach(function (p) { c[0] = Math.min(c[0], p[0]); c[1] = Math.min(c[1], p[1]); c[2] = Math.max(c[2], p[0]); c[3] = Math.max(c[3], p[1]); });
+    return c;
+  }
+  function cabecera(dv, tipo, largoBytes, c) {
+    dv.setInt32(0, 9994, false); dv.setInt32(24, largoBytes / 2, false);
+    dv.setInt32(28, 1000, true); dv.setInt32(32, tipo, true);
+    for (var i = 0; i < 4; i++) dv.setFloat64(36 + 8 * i, isFinite(c[i]) ? c[i] : 0, true);
+  }
+  function shpShx(tipo, geoms) {
+    var conts = geoms.map(function (g) {
+      if (tipo === 1) return 20;
+      var ps = partes(g), n = 0; ps.forEach(function (p) { n += p.length; });
+      return 44 + 4 * ps.length + 16 * n;
+    });
+    var largo = 100 + conts.reduce(function (s, c) { return s + 8 + c; }, 0);
+    var shp = new ArrayBuffer(largo), shx = new ArrayBuffer(100 + 8 * geoms.length);
+    var d = new DataView(shp), x = new DataView(shx);
+    var todos = []; geoms.forEach(function (g) { (tipo === 1 ? [[g.coordinates]] : partes(g)).forEach(function (p) { todos = todos.concat(p); }); });
+    var cg = caja(todos);
+    cabecera(d, tipo, largo, cg); cabecera(x, tipo, shx.byteLength, cg);
+    var o = 100;
+    geoms.forEach(function (g, i) {
+      x.setInt32(100 + 8 * i, o / 2, false); x.setInt32(104 + 8 * i, conts[i] / 2, false);
+      d.setInt32(o, i + 1, false); d.setInt32(o + 4, conts[i] / 2, false); o += 8;
+      d.setInt32(o, tipo, true);
+      if (tipo === 1) { d.setFloat64(o + 4, g.coordinates[0], true); d.setFloat64(o + 12, g.coordinates[1], true); o += 20; return; }
+      var ps = partes(g), pts = []; ps.forEach(function (p) { pts = pts.concat(p); });
+      var c = caja(pts);
+      for (var k = 0; k < 4; k++) d.setFloat64(o + 4 + 8 * k, c[k], true);
+      d.setInt32(o + 36, ps.length, true); d.setInt32(o + 40, pts.length, true);
+      var q = o + 44, ini = 0;
+      ps.forEach(function (p) { d.setInt32(q, ini, true); q += 4; ini += p.length; });
+      pts.forEach(function (p) { d.setFloat64(q, p[0], true); d.setFloat64(q + 8, p[1], true); q += 16; });
+      o = q;
+    });
+    return [new Uint8Array(shp), new Uint8Array(shx)];
+  }
+  // Recorta un texto a n bytes UTF-8 sin partir un carácter
+  function bytesTexto(v, n) {
+    var b = te.encode(v == null ? '' : String(v));
+    if (b.length <= n) return b;
+    var e = n; while (e > 0 && (b[e] & 0xC0) === 0x80) e--;
+    return b.slice(0, e);
+  }
+  // campos: [{n:'NOMBRE', t:'C'|'N', k:'clave en props', d: decimales}]
+  function dbf(campos, filas) {
+    campos.forEach(function (c) {
+      if (c.t === 'N') { c.l = 18; c.d = c.d == null ? 2 : c.d; return; }
+      var m = 1; filas.forEach(function (f) { m = Math.max(m, bytesTexto(f[c.k], 254).length); }); c.l = m; c.d = 0;
+    });
+    var largoReg = 1 + campos.reduce(function (s, c) { return s + c.l; }, 0), largoCab = 32 + 32 * campos.length + 1;
+    var buf = new Uint8Array(largoCab + largoReg * filas.length + 1), dv = new DataView(buf.buffer), h = new Date();
+    buf[0] = 3; buf[1] = h.getFullYear() - 1900; buf[2] = h.getMonth() + 1; buf[3] = h.getDate();
+    dv.setUint32(4, filas.length, true); dv.setUint16(8, largoCab, true); dv.setUint16(10, largoReg, true);
+    campos.forEach(function (c, i) {
+      var o = 32 + 32 * i; buf.set(te.encode(c.n.slice(0, 10)), o);
+      buf[o + 11] = c.t.charCodeAt(0); buf[o + 16] = c.l; buf[o + 17] = c.d;
+    });
+    buf[largoCab - 1] = 0x0D;
+    var o = largoCab;
+    filas.forEach(function (f) {
+      buf[o++] = 0x20;
+      campos.forEach(function (c) {
+        var b;
+        if (c.t === 'N') {
+          var v = f[c.k], num = v === '' || v == null ? NaN : Number(v);
+          var s = isFinite(num) ? num.toFixed(c.d) : '';
+          if (s.length > c.l) s = '';
+          b = te.encode(Array(c.l - s.length + 1).join(' ') + s);
+        } else {
+          b = bytesTexto(f[c.k], c.l); var p = new Uint8Array(c.l).fill(0x20); p.set(b); b = p;
+        }
+        buf.set(b, o); o += c.l;
+      });
+    });
+    buf[o] = 0x1A;
+    return buf;
+  }
+  // ZIP sin compresión (método "store")
+  var TCRC = (function () { var t = []; for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc32(b) { var c = 0xFFFFFFFF; for (var i = 0; i < b.length; i++) c = TCRC[(c ^ b[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  function zip(archivos) {
+    var partesZ = [], central = [], o = 0;
+    archivos.forEach(function (a) {
+      var nom = te.encode(a.nombre), crc = crc32(a.datos), n = a.datos.length;
+      var lh = new DataView(new ArrayBuffer(30));
+      lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true);
+      lh.setUint32(14, crc, true); lh.setUint32(18, n, true); lh.setUint32(22, n, true); lh.setUint16(26, nom.length, true);
+      partesZ.push(new Uint8Array(lh.buffer), nom, a.datos);
+      var ch = new DataView(new ArrayBuffer(46));
+      ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true);
+      ch.setUint32(16, crc, true); ch.setUint32(20, n, true); ch.setUint32(24, n, true); ch.setUint16(28, nom.length, true); ch.setUint32(42, o, true);
+      central.push(new Uint8Array(ch.buffer), nom);
+      o += 30 + nom.length + n;
+    });
+    var tc = central.reduce(function (s, b) { return s + b.length; }, 0);
+    var fin = new DataView(new ArrayBuffer(22));
+    fin.setUint32(0, 0x06054b50, true); fin.setUint16(8, archivos.length, true); fin.setUint16(10, archivos.length, true);
+    fin.setUint32(12, tc, true); fin.setUint32(16, o, true);
+    return new Blob(partesZ.concat(central, [new Uint8Array(fin.buffer)]), { type: 'application/zip' });
+  }
+  // capas: [{nombre, tipo:'Point'|'LineString'|'Polygon', campos, features:[{geometry, properties}]}]
+  function generar(capas) {
+    var arch = [];
+    capas.forEach(function (c) {
+      var fs = c.features.filter(function (f) { return f.geometry && f.geometry.type === c.tipo; });
+      if (!fs.length) return;
+      var ss = shpShx(TIPO[c.tipo], fs.map(function (f) { return f.geometry; }));
+      arch.push({ nombre: c.nombre + '.shp', datos: ss[0] }, { nombre: c.nombre + '.shx', datos: ss[1] },
+        { nombre: c.nombre + '.dbf', datos: dbf(c.campos.map(function (x) { return Object.assign({}, x); }), fs.map(function (f) { return f.properties; })) },
+        { nombre: c.nombre + '.prj', datos: te.encode(PRJ) }, { nombre: c.nombre + '.cpg', datos: te.encode('UTF-8') });
+    });
+    return arch.length ? zip(arch) : null;
+  }
+  return { generar: generar };
+})();
+
+// ---------------- Exportación ----------------
+function vistaExportar() {
+  var m = modal('<h2>Exportar (según los filtros aplicados)</h2>' +
+    '<p><button class="btn p" onclick="expResumen()">Resumen por evento (Excel)</button></p>' +
+    (esCoord() ? '<p><button class="btn" onclick="expHistorial()">Historial completo de visitas (Excel)</button></p><p><button class="btn" onclick="expShp()">Capas SHP: sitios, zonas, líneas y puntos críticos (ZIP)</button></p><p><button class="btn" onclick="expGeo()">Geometrías (GeoJSON)</button></p>' +
+      (D.carpetaFotos ? '<p><a class="btn" target="_blank" href="' + esc(D.carpetaFotos) + '">Abrir carpeta de fotos en Drive</a></p>' : '') : '<p class="muted">El historial, las geometrías y las fotos solo los exporta un coordinador.</p>') +
+    '<button class="btn" onclick="cerrarModal()">Cerrar</button>');
+}
+function nombreArchivo(base, ext) { return base + '_' + D.hora.replace(/[: ]/g, '-').slice(0, 16) + '.' + ext; }
+function expResumen() {
+  var filas = filtrados().map(function (e) {
+    var u = e._ultima, cd = codigos(e), o = { 'ID Evento': e['ID Evento'], 'Fenómeno Causal': e._fen, 'ID Tipo': cd.tipo, 'Tipo de Evento': e['Tipo de Evento'], 'ID Subtipo': cd.sub, 'Subtipo': e['Subtipo'] || '', 'Provincia': e['Provincia'], 'Código Parroquia': e['Código Parroquia'] || '', 'Cantón': e['Cantón'], 'Parroquia': e['Parroquia'], 'Sector': e['Sector'], 'Latitud': Number(e['Latitud']), 'Longitud': Number(e['Longitud']),
+      'Estado': e['Estado Vigente'], 'Fecha Registro': e['Fecha Registro'], 'Fecha Última Observación': e['Fecha Última Observación'],
+      'Posible Duplicado': e['Posible Duplicado'] };
+    var area = 0; geomVigentes(e).forEach(function (g) { if (grupoGeo(g['Tipo']) === 'Zona afectada') area += Number(g['Área (m2)']) || 0; });
+    o['Área de zonas afectadas (m2)'] = Math.round(area);
+    o['Descripción'] = u['Descripción'] || '';
+    CAMPOS_FICHA.forEach(function (c) { o[c] = u[c]; });
+    return o;
+  });
+  var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(filas), 'Resumen'); XLSX.writeFile(wb, nombreArchivo('Resumen_eventos_SNGR', 'xlsx'));
+}
+function expHistorial() {
+  var ids = {}; filtrados().forEach(function (e) { ids[e['ID Evento']] = 1; });
+  var filas = D.visitas.filter(function (v) { return ids[v['ID Evento']]; });
+  var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(filas), 'Visitas'); XLSX.writeFile(wb, nombreArchivo('Historial_visitas_SNGR', 'xlsx'));
+}
+function expGeo() {
+  var ev = filtrados(), feats = [];
+  ev.forEach(function (e) {
+    var cd = codigos(e), props = { id_evento: e['ID Evento'], fenomeno: e._fen, id_tipo: cd.tipo, tipo_evento: e['Tipo de Evento'], id_subtipo: cd.sub, subtipo: e['Subtipo'] || '', provincia: e['Provincia'], cod_parroquia: e['Código Parroquia'] || '', canton: e['Cantón'], parroquia: e['Parroquia'], sector: e['Sector'], estado: e['Estado Vigente'],
+      hay_personas_afectadas: e._ultima['Hay Personas Afectadas'] || '', hay_viviendas_afectadas: e._ultima['Hay Viviendas Afectadas'] || '', descripcion_afectacion: e._ultima['Descripción de la Afectación'] || '' };
+    feats.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [Number(e['Longitud']), Number(e['Latitud'])] }, properties: Object.assign({ tipo: 'Sitio' }, props) });
+    geomVigentes(e).forEach(function (g) { feats.push({ type: 'Feature', geometry: JSON.parse(g['GeoJSON']), properties: Object.assign({ tipo: nombreGeo(g['Tipo']), detalle: g['Detalle'] || '', nota: g['Nota'] || '', id_visita: g['ID Visita'], fecha: g['Fecha Observación'], longitud_m: g['Longitud (m)'], area_m2: g['Área (m2)'] }, props) }); });
+  });
+  var b = new Blob([JSON.stringify({ type: 'FeatureCollection', features: feats })], { type: 'application/geo+json' });
+  var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = nombreArchivo('Geometrias_afectaciones_SNGR', 'geojson'); a.click();
+}
+
+// Capas SHP en WGS84 (EPSG:4326), una por tipo de geometría, con los atributos del evento
+function expShp() {
+  var COM = [{ n: 'ID_EVENTO', t: 'C', k: 'id_evento' }, { n: 'FENOMENO', t: 'C', k: 'fenomeno' }, { n: 'ID_TIPO', t: 'C', k: 'id_tipo' }, { n: 'TIPO_EVENT', t: 'C', k: 'tipo_evento' },
+    { n: 'ID_SUBTIPO', t: 'C', k: 'id_subtipo' }, { n: 'SUBTIPO', t: 'C', k: 'subtipo' }, { n: 'PROVINCIA', t: 'C', k: 'provincia' }, { n: 'COD_PARR', t: 'C', k: 'cod_parroquia' },
+    { n: 'CANTON', t: 'C', k: 'canton' }, { n: 'PARROQUIA', t: 'C', k: 'parroquia' }, { n: 'SECTOR', t: 'C', k: 'sector' }, { n: 'ESTADO', t: 'C', k: 'estado' }];
+  var GEO = COM.concat([{ n: 'TIPO_GEOM', t: 'C', k: 'tipo' }, { n: 'DETALLE', t: 'C', k: 'detalle' }, { n: 'NOTA', t: 'C', k: 'nota' }, { n: 'ID_VISITA', t: 'C', k: 'id_visita' },
+    { n: 'FECHA_OBS', t: 'C', k: 'fecha' }, { n: 'LONG_M', t: 'N', k: 'longitud_m', d: 1 }, { n: 'AREA_M2', t: 'N', k: 'area_m2', d: 1 }]);
+  var SIT = COM.concat([{ n: 'FECHA_REG', t: 'C', k: 'fecha_registro' }, { n: 'ULT_OBS', t: 'C', k: 'ultima_obs' }, { n: 'HAY_PERS', t: 'C', k: 'hay_pers' }, { n: 'HAY_VIV', t: 'C', k: 'hay_viv' },
+    { n: 'DESC_AFEC', t: 'C', k: 'desc_afec' }, { n: 'HAY_INFRA', t: 'C', k: 'hay_infra' }, { n: 'INFRA', t: 'C', k: 'infra' }, { n: 'OTRA_INFRA', t: 'C', k: 'otra_infra' },
+    { n: 'NIVEL_AGUA', t: 'C', k: 'nivel_agua' }, { n: 'VIA', t: 'C', k: 'via' }, { n: 'LATITUD', t: 'N', k: 'lat', d: 6 }, { n: 'LONGITUD', t: 'N', k: 'lon', d: 6 }]);
+  var sitios = [], zonas = [], lineas = [], puntos = [];
+  filtrados().forEach(function (e) {
+    var u = e._ultima || {};
+    var cd = codigos(e), p = { id_evento: e['ID Evento'], fenomeno: e._fen, id_tipo: cd.tipo, tipo_evento: e['Tipo de Evento'] || 'Inundación', id_subtipo: cd.sub, subtipo: e['Subtipo'] || '', provincia: e['Provincia'], cod_parroquia: e['Código Parroquia'] || '', canton: e['Cantón'], parroquia: e['Parroquia'], sector: e['Sector'],
+      estado: e['Estado Vigente'] };
+    var lat = Number(e['Latitud']), lon = Number(e['Longitud']);
+    if (isFinite(lat) && isFinite(lon) && (lat || lon)) sitios.push({ geometry: { type: 'Point', coordinates: [lon, lat] }, properties: Object.assign({ fecha_registro: e['Fecha Registro'], ultima_obs: e['Fecha Última Observación'],
+      hay_pers: u['Hay Personas Afectadas'], hay_viv: u['Hay Viviendas Afectadas'], desc_afec: u['Descripción de la Afectación'] || '', hay_infra: u['Hay Infraestructura Esencial Afectada'] || '', infra: u['Infraestructura Esencial Afectada'] || '', otra_infra: u['Otra Infraestructura Afectada'] || '', nivel_agua: u['Nivel del Agua'] || '', via: u['Vía de Acceso'] || '', lat: lat, lon: lon }, p) });
+    geomVigentes(e).forEach(function (g) {
+      var gj; try { gj = JSON.parse(g['GeoJSON']); } catch (x) { return; }
+      var t = grupoGeo(g['Tipo']);
+      var f = { geometry: gj, properties: Object.assign({ tipo: nombreGeo(t), detalle: g['Detalle'] || '', nota: g['Nota'] || '', id_visita: g['ID Visita'], fecha: g['Fecha Observación'], longitud_m: g['Longitud (m)'], area_m2: g['Área (m2)'] }, p) };
+      (gj.type === 'Polygon' ? zonas : gj.type === 'LineString' ? lineas : puntos).push(f);
+    });
+  });
+  var zipB = SHP.generar([{ nombre: 'sitios_evento', tipo: 'Point', campos: SIT, features: sitios }, { nombre: 'zonas_afectadas', tipo: 'Polygon', campos: GEO, features: zonas },
+    { nombre: 'lineas_afectadas', tipo: 'LineString', campos: GEO, features: lineas }, { nombre: 'puntos_criticos', tipo: 'Point', campos: GEO, features: puntos }]);
+  if (!zipB) { alert('No hay eventos con ubicación en los filtros aplicados.'); return; }
+  var a = document.createElement('a'); a.href = URL.createObjectURL(zipB); a.download = nombreArchivo('Capas_SHP_afectaciones_SNGR', 'zip'); a.click();
+}
+
+// ---------------- Inicio ----------------
+(function () {
+  var c = null; try { c = JSON.parse(localStorage.getItem('visorCred') || 'null'); } catch (e) {}
+  if (c && c.token) { CRED = c; llamar('visorAcceso', c).then(function (r) { if (r.ok) { ROL = r.rol; recargar(); } else { guardarCred(null); vistaAcceso('ingresar', r.error); } }).catch(function () { vistaAcceso('ingresar'); }); }
+  else vistaAcceso('ingresar');
+})();
+</script>
+</body>
+</html>
