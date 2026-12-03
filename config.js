@@ -2,7 +2,7 @@
 var CONFIG = {
   // URL /exec de la aplicación web de Apps Script (se completa al implementar el backend)
   BACKEND_URL: 'https://script.google.com/macros/s/AKfycbx10Ix4E1yjzseXV5C8kj395cLaKf-KgIwlHdDlB5LGQWAQuhrUGzvHGiW9GzB09exqvg/exec',
-  VERSION: '2.7.1',
+  VERSION: '2.7.2',
   UMBRAL_DUPLICADO_M: 100,
   PRECISION_ACEPTABLE_M: 20,
   ESPERA_GPS_S: 60,

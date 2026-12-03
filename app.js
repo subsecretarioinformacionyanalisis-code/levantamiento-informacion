@@ -1905,6 +1905,14 @@
     var centro = u ? [u.lat, u.lon] : (S.gpsEstado && S.gpsEstado.mejor ? [S.gpsEstado.mejor.lat, S.gpsEstado.mejor.lon] : null);
     var mapa = S.mapa = crearMapa($('#mapaFicha'), centro, u ? 17 : 15);
     agregarLeyenda(mapa, true);
+    // Botones del mapa en el registro inicial: mi ubicación llena provincia, cantón y parroquia; la casita los deja en blanco
+    mapa.on('miubicacion', function (e) { if ($('#selProv')) { detectarTerritorio(e.lat, e.lon); guardar(); } });
+    mapa.on('vistaecuador', function () {
+      if (!$('#selProv')) return;
+      fijarParroquia(''); f.valores['Provincia'] = ''; f.valores['Cantón'] = ''; S.selProv = ''; S.selCant = '';
+      guardar(); pintarSelectsDPA();
+      if ($('#msgParr')) $('#msgParr').textContent = '';
+    });
     var capaOtros = L.layerGroup().addTo(mapa), capaFicha = L.layerGroup().addTo(mapa), capaTemp = L.layerGroup().addTo(mapa);
     function pintarOtros() {
       capaOtros.clearLayers();

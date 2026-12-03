@@ -188,7 +188,8 @@ var MapaBase = (function () {
 })();
 
 /* Botones en todos los mapas de la app: la casita muestra el Ecuador completo con Galápagos
-   y el de ubicación centra el mapa en la posición actual del teléfono (solo la muestra, no mueve el sitio del evento). */
+   y el de ubicación centra el mapa en la posición actual del teléfono (no mueve el sitio del evento).
+   En el registro inicial, la ubicación llena provincia, cantón y parroquia, y la casita los deja en blanco. */
 (function () {
   var ECUADOR = [[-5.05, -92.05], [1.7, -75.15]];
   var CASA = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" fill="currentColor"/></svg>';
@@ -210,7 +211,10 @@ var MapaBase = (function () {
     var ctl = L.control({ position: 'topleft' });
     ctl.onAdd = function () {
       var barra = L.DomUtil.create('div', 'leaflet-bar ctl-mapa');
-      boton(barra, CASA, 'Ver el Ecuador completo', function () { mapa.fitBounds(ECUADOR, { padding: [8, 8] }); });
+      boton(barra, CASA, 'Ver el Ecuador completo', function () {
+        if (capaYo) { mapa.removeLayer(capaYo); capaYo = null; }
+        mapa.fitBounds(ECUADOR, { padding: [8, 8] }); mapa.fire('vistaecuador');
+      });
       boton(barra, MIRA, 'Ir a mi ubicación', function (a) {
         if (!navigator.geolocation) { alert('Este teléfono no permite obtener la ubicación.'); return; }
         a.classList.add('buscando');
@@ -224,6 +228,7 @@ var MapaBase = (function () {
               .bindTooltip('Mi ubicación' + (prec ? ' (±' + prec + ' m)' : ''))
           ]).addTo(mapa);
           mapa.setView(ll, Math.max(mapa.getZoom(), 16));
+          mapa.fire('miubicacion', { lat: ll[0], lon: ll[1], precision: prec });
         }, function (err) {
           a.classList.remove('buscando');
           alert(err && err.code === 1 ? 'Active el permiso de ubicación para la app.' : 'No se pudo obtener la ubicación. Intente en un lugar abierto.');
