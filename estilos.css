@@ -326,3 +326,4 @@ input[type=datetime-local] { width: 100%; min-height: var(--toque, 48px); paddin
 .op-lista.sel { background: color-mix(in srgb, var(--col) 20%, #fff); font-weight: 750; }
 .op-lista.sel::after { content: "✓"; color: var(--col); font-weight: 900; font-size: 18px; }
 .op-nota { font-size: 13px; color: var(--tinta-2); white-space: nowrap; }
+.grupo-unidad { margin: 16px 0 8px; padding: 8px 12px; border-radius: 8px; background: var(--azul-claro); color: var(--azul); font-size: 16px; border-left: 5px solid var(--azul); }
