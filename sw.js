@@ -1,10 +1,10 @@
 /* Service worker: abre la app sin conexión, guarda teselas del mapa y sincroniza en segundo plano (Android) */
 importScripts('config.js', 'db.js', 'sync.js');
 
-var APP = 'campo-app-v19';
+var APP = 'campo-app-v20';
 var TESELAS = 'campo-teselas-v2';
 var ARCHIVOS = [
-  './', 'index.html', 'app.js', 'estilos.css', 'config.js', 'catalogos.js', 'db.js', 'sync.js',
+  './', 'index.html', 'app.js', 'estilos.css', 'config.js', 'catalogos.js', 'eventos.js', 'db.js', 'sync.js',
   'manifest.webmanifest', 'icons/icono-192.png', 'icons/icono-512.png', 'img/logo-sngr.png',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css', 'vendor/leaflet/images/layers.png', 'vendor/leaflet/images/layers-2x.png', 'mapa.js',
   'vendor/protomaps/pmtiles.js', 'vendor/protomaps/protomaps-leaflet.js',

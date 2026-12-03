@@ -79,7 +79,7 @@
   var LISTAS = ['Origen', 'Nivel del Agua', 'Tendencia del Agua', 'Estado del Evento', 'Solicitud de Cierre',
     'Hay Personas Afectadas', 'Hay Viviendas Afectadas', 'Descripción de la Afectación', 'Hay Infraestructura Esencial Afectada', 'Otra Infraestructura Afectada',
     'Agua Potable', 'Alcantarillado o Pozos Sépticos', 'Energía Eléctrica', 'Telefonía e Internet', 'Vía de Acceso',
-    'Funcionamiento Edificaciones Públicas', 'Funcionamiento Muelles', 'Justificación de Baja', 'Provincia', 'Código Parroquia', 'Cantón', 'Parroquia', 'Sector', 'Descripción', 'Tipo de Evento'];
+    'Funcionamiento Edificaciones Públicas', 'Funcionamiento Muelles', 'Justificación de Baja', 'Provincia', 'Código Parroquia', 'Cantón', 'Parroquia', 'Sector', 'Descripción', 'Tipo de Evento', 'Subtipo'];
   var CIFRAS = Object.keys(ETIQUETAS);
   var MULTI = ['Grupos Prioritarios', 'Necesidades Inmediatas', 'Infraestructura Esencial Afectada'];
   LISTAS.forEach(function (k) { VACIO[k] = ''; });
@@ -523,7 +523,8 @@
     });
     return Object.assign({}, e, {
       _estado: ESTADO_ANTERIOR[e.estado] || e.estado || '',
-      _tipo: e.tipo_evento || 'Inundación',
+      _tipo: e.tipo_evento || 'Inundación', _subtipo: e.subtipo || '',
+      _evento: Eventos.etiqueta(e.tipo_evento || 'Inundación', e.subtipo || ''), _fen: Eventos.fenomenoDe(e.tipo_evento || 'Inundación'),
       _hp: hayDe(v, 'Hay Personas Afectadas', ['Personas Afectadas Directamente', 'Personas Damnificadas', 'Familias Afectadas', 'Familias Damnificadas']),
       _hv: hayDe(v, 'Hay Viviendas Afectadas', ['Viviendas Afectadas', 'Viviendas Inhabitables']),
       _hi: v['Hay Infraestructura Esencial Afectada'] || '',
@@ -531,12 +532,20 @@
       _area: area, _via: via, _fecha: e.fecha_registro || e.ultima_obs || ''
     });
   }
-  var FA = { prov: '', cant: '', tipo: '', estado: '', desde: '', hasta: '', texto: '' };
+  var FA = { prov: '', cant: '', fen: '', tipo: '', estado: '', desde: '', hasta: '', texto: '' };
+  // Tipos del catálogo para el filtro (de un fenómeno o de todos), más los nombres de fichas anteriores que existan en los datos
+  function tiposParaFiltro(fen) {
+    var l = [];
+    EVENTOS_ADVERSOS.forEach(function (f) { if (!fen || f.n === fen) f.t.forEach(function (t) { l.push([t.n, t.id + ' ' + t.n]); }); });
+    Object.keys(EVENTO_ANTERIOR).forEach(function (k) { if ((!fen || Eventos.fenomenoDe(k) === fen) && S.eventos.some(function (e) { return e.tipo_evento === k; })) l.push([k, k + ' (fichas anteriores)']); });
+    return l;
+  }
   function eventosFiltrados() {
     return S.eventos.map(eventoAdmin).filter(function (e) {
       var cod = e.cod_parroquia || '';
       if (FA.prov && cod.slice(0, 2) !== FA.prov) return false;
       if (FA.cant && cod.slice(0, 4) !== FA.cant) return false;
+      if (FA.fen && e._fen !== FA.fen) return false;
       if (FA.tipo && e._tipo !== FA.tipo) return false;
       if (FA.estado && e._estado !== FA.estado) return false;
       if (FA.desde && String(e._fecha).slice(0, 10) < FA.desde) return false;
@@ -552,6 +561,7 @@
     var p = [];
     if (FA.prov) p.push('Provincia ' + DPA[FA.prov].n);
     if (FA.cant) p.push('Cantón ' + DPA[FA.prov].c[FA.cant].n);
+    if (FA.fen) p.push(FA.fen);
     if (FA.tipo) p.push(FA.tipo);
     if (FA.estado) p.push('Estado ' + FA.estado.toLowerCase());
     if (FA.desde) p.push('desde ' + FA.desde);
@@ -566,7 +576,8 @@
     cont.innerHTML = '<div class="filtros-adm">' +
       '<label>Provincia<select id="faProv">' + opc(provs, FA.prov, 'Todas') + '</select></label>' +
       '<label>Cantón<select id="faCant"' + (FA.prov ? '' : ' disabled') + '>' + opc(cants, FA.cant, 'Todos') + '</select></label>' +
-      '<label>Tipo de evento<select id="faTipo">' + opc(CATALOGOS['Tipo de Evento'].map(function (x) { return [x, x]; }), FA.tipo, 'Todos') + '</select></label>' +
+      '<label>Fenómeno causal<select id="faFen">' + opc(EVENTOS_ADVERSOS.map(function (x) { return [x.n, x.n]; }), FA.fen, 'Todos') + '</select></label>' +
+      '<label>Tipo de evento<select id="faTipo">' + opc(tiposParaFiltro(FA.fen), FA.tipo, 'Todos') + '</select></label>' +
       '<label>Estado<select id="faEst">' + opc(CATALOGOS['Estado del Evento'].map(function (x) { return [x, x]; }), FA.estado, 'Todos') + '</select></label>' +
       '<label>Registrado desde<input type="date" id="faDesde" value="' + esc(FA.desde) + '"></label>' +
       '<label>Hasta<input type="date" id="faHasta" value="' + esc(FA.hasta) + '"></label>' +
@@ -575,12 +586,13 @@
     var cambio = function () { filtrosAdmin(cont, alCambiar, conTexto); alCambiar(); };
     $('#faProv', cont).onchange = function () { FA.prov = this.value; FA.cant = ''; cambio(); };
     $('#faCant', cont).onchange = function () { FA.cant = this.value; cambio(); };
+    $('#faFen', cont).onchange = function () { FA.fen = this.value; FA.tipo = ''; cambio(); };
     $('#faTipo', cont).onchange = function () { FA.tipo = this.value; alCambiar(); };
     $('#faEst', cont).onchange = function () { FA.estado = this.value; alCambiar(); };
     $('#faDesde', cont).onchange = function () { FA.desde = this.value; alCambiar(); };
     $('#faHasta', cont).onchange = function () { FA.hasta = this.value; alCambiar(); };
     if ($('#faTexto', cont)) $('#faTexto', cont).oninput = function () { FA.texto = this.value.trim(); clearTimeout(this._t); this._t = setTimeout(alCambiar, 250); };
-    $('#faLimpiar', cont).onclick = function () { FA = { prov: '', cant: '', tipo: '', estado: '', desde: '', hasta: '', texto: '' }; cambio(); };
+    $('#faLimpiar', cont).onclick = function () { FA = { prov: '', cant: '', fen: '', tipo: '', estado: '', desde: '', hasta: '', texto: '' }; cambio(); };
   }
   // Trae del servidor todos los eventos y fichas; sin señal usa lo último descargado
   function traerTodo(msg, listo) {
@@ -594,7 +606,7 @@
     }).catch(function (e) { msg.innerHTML = '<div class="aviso alerta">No se pudo actualizar (' + esc(e.message || 'sin conexión') + '). Datos del ' + esc(hora()) + '.</div>'; });
   }
   function chipsAdmin(e) {
-    return '<span class="chip">' + esc(e._tipo) + '</span><span class="chip ' + (e._estado === 'Activo' ? 'rojo' : 'azul') + '">' + esc(e._estado || 'sin estado') + '</span>' +
+    return '<span class="chip">' + esc(e._evento) + '</span><span class="chip ' + (e._estado === 'Activo' ? 'rojo' : 'azul') + '">' + esc(e._estado || 'sin estado') + '</span>' +
       (e._hp === 'Sí' ? '<span class="chip amb">Personas afectadas</span>' : '') + (e._hv === 'Sí' ? '<span class="chip amb">Viviendas afectadas</span>' : '') +
       (e._hi === 'Sí' ? '<span class="chip amb">Infraestructura esencial</span>' : '') + (e.posible_duplicado ? '<span class="chip rojo">Posible duplicado</span>' : '');
   }
@@ -622,7 +634,8 @@
       '<div class="mapa chico" id="mapaAdm"></div>' +
       '<h3>Última visita</h3><table class="resumen">' +
       fila('Fecha', fechaLegible(e.ultima_obs)) + fila('Técnico', e.tecnico_ultima) + fila('Estado del evento', e._estado) +
-      (e._tipo === 'Inundación' ? fila('Origen', v['Origen']) : '') + (e._tipo !== 'Movimiento en masa' ? fila('Nivel del agua', v['Nivel del Agua']) + fila('Tendencia del agua', v['Tendencia del Agua']) : '') +
+      fila('Fenómeno causal', e._fen) + fila('Evento adverso', e._evento) +
+      (v['Origen'] ? fila('Origen', v['Origen']) : '') + (Eventos.conAgua(e._tipo) || v['Nivel del Agua'] ? fila('Nivel del agua', v['Nivel del Agua']) + fila('Tendencia del agua', v['Tendencia del Agua']) : '') +
       fila('Descripción del evento', v['Descripción']) + fila('¿Hay personas afectadas?', e._hp) + fila('¿Hay viviendas afectadas?', e._hv) + fila('Descripción de la afectación', v['Descripción de la Afectación']) +
       fila('Agua potable', v['Agua Potable']) + fila('Alcantarillado', v['Alcantarillado o Pozos Sépticos']) + fila('Energía eléctrica', v['Energía Eléctrica']) + fila('Telefonía e internet', v['Telefonía e Internet']) +
       fila('Vía de acceso', v['Vía de Acceso']) + fila('Infraestructura esencial afectada', e._hi) + (e._hi === 'Sí' ? fila('Cuál', e._infra) + (v['Otra Infraestructura Afectada'] ? fila('Otra', v['Otra Infraestructura Afectada']) : '') : '') +
@@ -690,7 +703,9 @@
     toast('Archivo guardado en Descargas');
   }
   var COLUMNAS_CSV = [
-    ['ID Evento', function (e) { return e.id_evento; }], ['Tipo de evento', function (e) { return e._tipo; }],
+    ['ID Evento', function (e) { return e.id_evento; }], ['Fenómeno causal', function (e) { return e._fen; }],
+    ['ID tipo', function (e) { var t = Eventos.porNombre(e._tipo); return t ? t.id : ''; }], ['Tipo de evento', function (e) { return e._tipo; }],
+    ['ID subtipo', function (e) { var t = Eventos.porNombre(e._tipo), s = t && t.sub.filter(function (x) { return x[1] === e._subtipo; })[0]; return s ? s[0] : ''; }], ['Subtipo', function (e) { return e._subtipo; }],
     ['Provincia', function (e) { return e.provincia; }], ['Cantón', function (e) { return e.canton; }], ['Parroquia', function (e) { return e.parroquia; }],
     ['Código parroquia', function (e) { return e.cod_parroquia; }], ['Sector', function (e) { return e.sector; }],
     ['Latitud', function (e) { return e.lat; }], ['Longitud', function (e) { return e.lon; }], ['Estado', function (e) { return e._estado; }],
@@ -718,7 +733,8 @@
     return new Blob(['﻿' + filas.join('\r\n')], { type: 'text/csv;charset=utf-8' });
   }
   function capasShp(l) {
-    var COM = [{ n: 'ID_EVENTO', t: 'C', k: 'id_evento' }, { n: 'TIPO_EVENT', t: 'C', k: 'tipo_evento' }, { n: 'PROVINCIA', t: 'C', k: 'provincia' }, { n: 'COD_PARR', t: 'C', k: 'cod_parroquia' },
+    var COM = [{ n: 'ID_EVENTO', t: 'C', k: 'id_evento' }, { n: 'FENOMENO', t: 'C', k: 'fenomeno' }, { n: 'ID_TIPO', t: 'C', k: 'id_tipo' }, { n: 'TIPO_EVENT', t: 'C', k: 'tipo_evento' },
+      { n: 'ID_SUBTIPO', t: 'C', k: 'id_subtipo' }, { n: 'SUBTIPO', t: 'C', k: 'subtipo' }, { n: 'PROVINCIA', t: 'C', k: 'provincia' }, { n: 'COD_PARR', t: 'C', k: 'cod_parroquia' },
       { n: 'CANTON', t: 'C', k: 'canton' }, { n: 'PARROQUIA', t: 'C', k: 'parroquia' }, { n: 'SECTOR', t: 'C', k: 'sector' }, { n: 'ESTADO', t: 'C', k: 'estado' }];
     var GEO = COM.concat([{ n: 'TIPO_GEOM', t: 'C', k: 'tipo' }, { n: 'DETALLE', t: 'C', k: 'detalle' }, { n: 'NOTA', t: 'C', k: 'nota' }, { n: 'ID_VISITA', t: 'C', k: 'id_visita' },
       { n: 'LONG_M', t: 'N', k: 'longitud_m', d: 1 }, { n: 'AREA_M2', t: 'N', k: 'area_m2', d: 1 }]);
@@ -728,7 +744,8 @@
     var sitios = [], areas = [], lineas = [], puntos = [];
     l.forEach(function (e) {
       var v = e.valores || {};
-      var p = { id_evento: e.id_evento, tipo_evento: e._tipo, provincia: e.provincia, cod_parroquia: e.cod_parroquia || '', canton: e.canton, parroquia: e.parroquia, sector: e.sector, estado: e._estado };
+      var tt = Eventos.porNombre(e._tipo), ss = tt && tt.sub.filter(function (x) { return x[1] === e._subtipo; })[0];
+      var p = { id_evento: e.id_evento, fenomeno: e._fen, id_tipo: tt ? tt.id : '', tipo_evento: e._tipo, id_subtipo: ss ? ss[0] : '', subtipo: e._subtipo, provincia: e.provincia, cod_parroquia: e.cod_parroquia || '', canton: e.canton, parroquia: e.parroquia, sector: e.sector, estado: e._estado };
       if (isFinite(e.lat) && isFinite(e.lon)) sitios.push({ geometry: { type: 'Point', coordinates: [e.lon, e.lat] }, properties: Object.assign({ fecha_registro: e.fecha_registro || '', ultima_obs: e.ultima_obs,
         hay_pers: e._hp, hay_viv: e._hv, desc_afec: v['Descripción de la Afectación'] || '', hay_infra: e._hi, infra: e._infra.join('; '), otra_infra: v['Otra Infraestructura Afectada'] || '',
         nivel_agua: v['Nivel del Agua'] || '', via: v['Vía de Acceso'] || '', lat: e.lat, lon: e.lon }, p) });
@@ -753,7 +770,7 @@
     });
     var detalle = l.slice().sort(function (a, b) { return (a.provincia + a.canton + a.parroquia) < (b.provincia + b.canton + b.parroquia) ? -1 : 1; }).map(function (e) {
       var v = e.valores || {};
-      return [e.id_evento + '\n' + e._tipo + (e.posible_duplicado ? '\n(posible duplicado)' : ''),
+      return [e.id_evento + '\n' + e._evento + (e.posible_duplicado ? '\n(posible duplicado)' : ''),
         [e.parroquia, e.canton, e.provincia].filter(Boolean).join(', ') + (e.sector ? '\n' + e.sector : '') + '\n' + Number(e.lat).toFixed(5) + ', ' + Number(e.lon).toFixed(5),
         e._estado + '\n' + fechaLegible(e.ultima_obs),
         'Personas: ' + (e._hp || 'sin dato') + '\nViviendas: ' + (e._hv || 'sin dato') + '\nInfraestructura: ' + (e._hi === 'Sí' ? e._infra.join(', ') : (e._hi || 'sin dato')) + (e._area ? '\nÁrea: ' + (e._area / 10000).toFixed(2).replace('.', ',') + ' ha' : ''),
@@ -770,7 +787,7 @@
   function eventoDeFicha(f) {
     var v = f.valores, u = f.ubicacion || {};
     return {
-      id_evento: f.id_evento_servidor || f.id_evento, tipo_evento: v['Tipo de Evento'] || 'Inundación', provincia: v['Provincia'], canton: v['Cantón'], parroquia: v['Parroquia'],
+      id_evento: f.id_evento_servidor || f.id_evento, tipo_evento: v['Tipo de Evento'] || 'Inundación', subtipo: v['Subtipo'] || '', provincia: v['Provincia'], canton: v['Cantón'], parroquia: v['Parroquia'],
       cod_parroquia: v['Código Parroquia'], sector: v['Sector'], lat: u.lat, lon: u.lon, metodo: u.metodo, precision: u.precision, estado: v['Estado del Evento'],
       ultima_obs: f.fecha_observacion, fecha_registro: f.tipo === 'INICIAL' ? f.fecha_observacion : '', tecnico_ultima: f.autor, valores: v, visitas: [],
       geometrias: (f.geometrias || []).filter(function (g) { return g.tipo !== 'Línea'; }).map(function (g) {
@@ -783,7 +800,7 @@
   function datosReporte(e, fotos, tipoFicha, aviso) {
     var a = eventoAdmin(e);
     return {
-      id_evento: a.id_evento, tipo_evento: a._tipo, tipo_ficha: tipoFicha, aviso: aviso, provincia: a.provincia, canton: a.canton, parroquia: a.parroquia, cod: a.cod_parroquia,
+      id_evento: a.id_evento, tipo_evento: a._tipo, evento: a._evento, fenomeno: a._fen, tipo_ficha: tipoFicha, aviso: aviso, provincia: a.provincia, canton: a.canton, parroquia: a.parroquia, cod: a.cod_parroquia,
       sector: a.sector, lat: Number(a.lat), lon: Number(a.lon), metodo: a.metodo, precision: a.precision, fecha: fechaCompleta(a.ultima_obs), tecnico: a.tecnico_ultima,
       v: Object.assign({}, a.valores || {}, { 'Estado del Evento': a._estado }), hayP: a._hp, hayV: a._hv, fotos: fotos || [],
       geoms: (a.geometrias || []).map(function (g) {
@@ -997,7 +1014,7 @@
       f.valores['Solicitud de Cierre'] = ''; f.valores['Justificación de Baja'] = ''; f.valores['Descripción'] = '';
       f.valores['Cantón'] = evento.canton; f.valores['Parroquia'] = evento.parroquia; f.valores['Sector'] = evento.sector;
       f.valores['Provincia'] = evento.provincia || ''; f.valores['Código Parroquia'] = evento.cod_parroquia || '';
-      f.valores['Tipo de Evento'] = evento.tipo_evento || 'Inundación';
+      f.valores['Tipo de Evento'] = evento.tipo_evento || 'Inundación'; f.valores['Subtipo'] = evento.subtipo || '';
       if (CATALOGOS['Estado del Evento'].indexOf(f.valores['Estado del Evento']) < 0) f.valores['Estado del Evento'] = '';
       f.base = clon(f.valores);
       f.ubicacion = { lat: evento.lat, lon: evento.lon, precision: null, metodo: evento.metodo || 'GPS', delEvento: true };
@@ -1206,16 +1223,12 @@
     var f = S.ficha;
     var h = '';
     if (f.tipo === 'ACTUALIZACION') {
-      cuerpo.innerHTML = '<div class="tarjeta"><span class="chip">' + esc(f.valores['Tipo de Evento'] || 'Inundación') + '</span><br><b>' + esc(f.valores['Parroquia']) + ', ' + esc(f.valores['Cantón']) + (f.valores['Provincia'] ? ', ' + esc(f.valores['Provincia']) : '') + '</b><br><span class="muted">La ubicación del evento ya está registrada.</span></div>';
+      cuerpo.innerHTML = '<div class="tarjeta"><span class="chip">' + esc(Eventos.etiqueta(f.valores['Tipo de Evento'] || 'Inundación', f.valores['Subtipo'])) + '</span><br><b>' + esc(f.valores['Parroquia']) + ', ' + esc(f.valores['Cantón']) + (f.valores['Provincia'] ? ', ' + esc(f.valores['Provincia']) : '') + '</b><br><span class="muted">La ubicación del evento ya está registrada.</span></div>';
       abajo.innerHTML = campoTexto('Sector', 'Sector o barrio', 'Ej.: Barrio Las Ninfas, calle principal');
       enlazarTexto(abajo);
       return;
     }
-    if (f.tipo === 'INICIAL') {
-      h += '<div class="campo" data-campo="Tipo de Evento"><div class="etq">Tipo de evento <span class="oblig">*</span></div><div class="opciones">' +
-        CATALOGOS['Tipo de Evento'].map(function (o) { return '<button type="button" class="op' + (f.valores['Tipo de Evento'] === o ? ' sel' : '') + '" data-tipoev="' + esc(o) + '">' + esc(o) + '</button>'; }).join('') + '</div></div>';
-    }
-    cuerpo.innerHTML = h;
+    cuerpo.innerHTML = '<div id="selEvento"></div>';
     abajo.innerHTML = '<div class="fila-dpa">' +
       '<div class="campo"><div class="etq">Provincia <span class="oblig">*</span></div><select id="selProv"></select></div>' +
       '<div class="campo"><div class="etq">Cantón <span class="oblig">*</span></div><select id="selCanton"></select></div>' +
@@ -1223,21 +1236,8 @@
       '<p class="muted" id="msgParr"></p>' +
       campoTexto('Sector', 'Sector o barrio', 'Ej.: Barrio La Merced, calle principal', true);
     enlazarTexto(abajo);
-    $$('[data-tipoev]', cuerpo).forEach(function (b) {
-      b.onclick = function () {
-        var t = b.getAttribute('data-tipoev'), antes = f.valores['Tipo de Evento'];
-        Promise.resolve(true).then(function () {
-          f.valores['Tipo de Evento'] = t;
-          // Origen, nivel y tendencia del agua: inundación; nivel y tendencia: oleaje
-          if (t === 'Movimiento en masa') ['Origen', 'Nivel del Agua', 'Tendencia del Agua'].forEach(function (c) { f.valores[c] = ''; });
-          if (t === 'Oleaje') f.valores['Origen'] = '';
-          guardar();
-          $$('[data-tipoev]', cuerpo).forEach(function (x) { x.classList.toggle('sel', x === b); });
-          if (S.mostrarMapa) S.mostrarMapa();
-          if (antes !== t && S.alTipo) S.alTipo();
-        });
-      };
-    });
+    S.evCambiando = false; S.evFen = ''; S.evBusca = '';
+    selectorEvento($('#selEvento', cuerpo));
     S.selProv = codProvincia(); S.selCant = codCanton();
     pintarSelectsDPA();
     $('#selProv').onchange = function () { S.selProv = this.value; S.selCant = ''; fijarParroquia(''); f.valores['Cantón'] = ''; f.valores['Provincia'] = this.value ? DPA[this.value].n : ''; guardar(); pintarSelectsDPA(); };
@@ -1245,6 +1245,73 @@
     $('#selParroquia').onchange = function () { fijarParroquia(this.value); guardar(); };
     pintarGPS();
     if (f.tipo === 'INICIAL' && !(f.ubicacion && f.ubicacion.aceptada)) iniciarGPS();
+  }
+
+  // Evento adverso según el Catálogo Nacional (Resolución SNGR-312-2025): fenómeno causal, tipo y subtipo.
+  // Arriba los frecuentes (un toque) y un buscador; abajo la lista completa por fenómeno causal.
+  function selectorEvento(cont) {
+    var f = S.ficha, v = f.valores, t = Eventos.porNombre(v['Tipo de Evento']);
+    var boton = function (x) {
+      return '<button type="button" class="op ev-op" data-tipoev="' + x.id + '" style="--fen:' + x.fen.col + '"><b>' + x.id + '</b> ' + esc(x.n) + '</button>';
+    };
+    var h = '<div class="campo"><div class="etq">Evento adverso <span class="oblig">*</span> <span class="muted">Catálogo Nacional SNGR</span></div>';
+    if (v['Tipo de Evento'] && !S.evCambiando) {
+      h += '<div class="ev-elegido"><span class="ev-fen" style="background:' + (t ? t.fen.col : '#7f7f7f') + '"></span><div><b>' + esc(t ? t.id + ' ' + t.n : v['Tipo de Evento']) + '</b><br>' +
+        '<span class="muted">' + esc(Eventos.fenomenoDe(v['Tipo de Evento']) + (t ? ' · ' + t.clase : ' · ficha anterior al catálogo')) + '</span></div>' +
+        '<button type="button" class="btn chico" id="evCambiar">Cambiar</button></div>';
+      if (t && t.sub.length) {
+        h += '<div class="etq" style="margin-top:10px">Subtipo <span class="muted">(opcional)</span></div><div class="opciones">' +
+          t.sub.concat([['', SUBTIPO_NO_DETERMINADO]]).map(function (x) {
+            return '<button type="button" class="op' + (v['Subtipo'] === x[1] ? ' sel' : '') + '" data-subtipo="' + esc(x[1]) + '">' + (x[0] ? '<b>' + x[0] + '</b> ' : '') + esc(x[1]) + '</button>';
+          }).join('') + '</div>';
+      }
+    } else {
+      h += '<input type="search" id="evBuscar" class="ev-buscar" placeholder="Buscar: deslizamiento, incendio, sismo…" value="' + esc(S.evBusca) + '" autocomplete="off">';
+      if (S.evBusca.trim().length >= 2) {
+        var r = Eventos.buscar(S.evBusca);
+        h += '<div class="opciones ev-lista">' + (r.length ? r.map(boton).join('') : '<p class="muted">No hay eventos con ese nombre.</p>') + '</div>';
+      } else {
+        h += '<div class="etq-sub">Frecuentes</div><div class="opciones ev-lista">' + EVENTOS_FRECUENTES.map(function (id) { return boton(Eventos.porId(id)); }).join('') + '</div>' +
+          '<div class="etq-sub">Todos, por fenómeno causal</div><div class="opciones">' + EVENTOS_ADVERSOS.map(function (x) {
+            return '<button type="button" class="op ev-fenbtn' + (S.evFen === x.id ? ' sel' : '') + '" data-fen="' + x.id + '" style="--fen:' + x.col + '">' + esc(x.n) + '</button>';
+          }).join('') + '</div>';
+        if (S.evFen) {
+          var fe = EVENTOS_ADVERSOS.filter(function (x) { return x.id === S.evFen; })[0];
+          h += '<div class="opciones ev-lista">' + fe.t.map(function (x) { return boton(Eventos.porId(x.id)); }).join('') + '</div>';
+        }
+      }
+      if (S.evCambiando) h += '<button type="button" class="btn chico" id="evVolver">Mantener el evento elegido</button>';
+    }
+    cont.innerHTML = h + '</div>';
+    if ($('#evCambiar', cont)) $('#evCambiar', cont).onclick = function () { S.evCambiando = true; S.evBusca = ''; S.evFen = t ? t.fen.id : ''; selectorEvento(cont); };
+    if ($('#evVolver', cont)) $('#evVolver', cont).onclick = function () { S.evCambiando = false; selectorEvento(cont); };
+    if ($('#evBuscar', cont)) $('#evBuscar', cont).oninput = function () {
+      S.evBusca = this.value; var pos = this.selectionStart;
+      selectorEvento(cont); var i = $('#evBuscar', cont); i.focus(); try { i.setSelectionRange(pos, pos); } catch (e) {}
+    };
+    $$('[data-fen]', cont).forEach(function (b) { b.onclick = function () { S.evFen = S.evFen === b.getAttribute('data-fen') ? '' : b.getAttribute('data-fen'); selectorEvento(cont); }; });
+    $$('[data-tipoev]', cont).forEach(function (b) {
+      b.onclick = function () {
+        var nuevo = Eventos.porId(b.getAttribute('data-tipoev')), antes = v['Tipo de Evento'];
+        v['Tipo de Evento'] = nuevo.n;
+        if (antes !== nuevo.n) v['Subtipo'] = '';
+        // El origen ya lo indica el subtipo; nivel y tendencia del agua solo en inundación y aluvión
+        v['Origen'] = '';
+        if (!Eventos.conAgua(nuevo.n)) { v['Nivel del Agua'] = ''; v['Tendencia del Agua'] = ''; }
+        guardar();
+        S.evCambiando = false; S.evBusca = '';
+        selectorEvento(cont);
+        if (S.mostrarMapa) S.mostrarMapa();
+        if (antes !== nuevo.n && S.alTipo) S.alTipo();
+      };
+    });
+    $$('[data-subtipo]', cont).forEach(function (b) {
+      b.onclick = function () {
+        var x = b.getAttribute('data-subtipo');
+        v['Subtipo'] = v['Subtipo'] === x ? '' : x; guardar();
+        $$('[data-subtipo]', cont).forEach(function (y) { y.classList.toggle('sel', y.getAttribute('data-subtipo') === v['Subtipo']); });
+      };
+    });
   }
 
   function campoTexto(campo, etiqueta, ph, sinAyuda) {
@@ -1380,13 +1447,11 @@
   }
 
   // ---------------- Paso 2: Evento ----------------
-  function esMM() { return S.ficha && S.ficha.valores['Tipo de Evento'] === 'Movimiento en masa'; }
-  function esOleaje() { return S.ficha && S.ficha.valores['Tipo de Evento'] === 'Oleaje'; }
   function pasoEvento(cuerpo) {
     var f = S.ficha;
-    var h = (esMM() ? '' : (esOleaje() ? '' : campoOpciones('Origen', CATALOGOS['Origen'], 'Origen observado')) +
+    var h = (Eventos.conAgua(f.valores['Tipo de Evento']) ?
       campoOpciones('Nivel del Agua', CATALOGOS['Nivel del Agua'], 'Nivel del agua', { una: true }) +
-      campoOpciones('Tendencia del Agua', CATALOGOS['Tendencia del Agua'], 'Tendencia del agua')) +
+      campoOpciones('Tendencia del Agua', CATALOGOS['Tendencia del Agua'], 'Tendencia del agua') : '') +
       campoOpciones('Estado del Evento', CATALOGOS['Estado del Evento'], 'Estado del evento', { oblig: true, info: 'estado' });
     h += '<div class="campo"><label for="t-desc">Descripción del evento</label><textarea id="t-desc" data-texto="Descripción" placeholder="Qué se observa en el sitio. Puede dictar con el micrófono del teclado.">' + esc(f.valores['Descripción']) + '</textarea></div>';
     cuerpo.innerHTML = h;
@@ -1858,7 +1923,7 @@
     function fila(et, val, paso) { return '<tr class="ir" data-paso="' + paso + '"><td>' + esc(et) + '</td><td><b>' + (val === '' || val == null ? '<span class="muted">Sin dato</span>' : esc(val)) + '</b></td></tr>'; }
     DB.porIndice('fotos', 'id_visita', f.id_visita).then(function (fotos) {
       $('#resumen').innerHTML =
-        fila('Tipo de evento', v['Tipo de Evento'] || 'Inundación', 1) +
+        fila('Evento adverso', Eventos.etiqueta(v['Tipo de Evento'] || 'Inundación', v['Subtipo']), 1) +
         fila('Sitio', (v['Sector'] || '') + (v['Parroquia'] ? ' · ' + v['Parroquia'] + ', ' + v['Cantón'] + (v['Provincia'] ? ', ' + v['Provincia'] : '') : ''), 1) +
         fila('Estado', v['Estado del Evento'], 2) +
         fila('Personas afectadas', v['Hay Personas Afectadas'], 3) +

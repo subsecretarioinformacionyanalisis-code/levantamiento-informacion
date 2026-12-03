@@ -179,7 +179,7 @@ var ReportePDF = (function () {
     return cargarLib().then(cargarLogo).then(function () {
       return Promise.all((d.fotos || []).slice(0, 8).map(function (f) { return blobADatos(f.blob).then(function (x) { return x && Object.assign(x, { etiqueta: f.etiqueta }); }); }));
     }).then(function (fotos) {
-      var h = Hoja('Ficha de afectación en territorio', d.tipo_evento + ' · ' + d.id_evento + ' · ' + d.tipo_ficha + '\nGenerado el ' + ahoraTexto() + ' · Levantamiento de información, SNGR' + (d.aviso ? '\n' + d.aviso : ''));
+      var h = Hoja('Ficha de afectación en territorio', (d.evento || d.tipo_evento) + ' · ' + d.id_evento + ' · ' + d.tipo_ficha + '\nGenerado el ' + ahoraTexto() + ' · Levantamiento de información, SNGR' + (d.aviso ? '\n' + d.aviso : ''));
       h.cabecera();
       h.seccion('Ubicación');
       h.tabla([{ w: 34 }, { w: 66 }], [
@@ -190,9 +190,9 @@ var ReportePDF = (function () {
       h.seccion('Mapa de la afectación');
       croquis(h, d);
       h.seccion('Evento');
-      var ev = [['Tipo de evento', d.tipo_evento], ['Estado del evento', d.v['Estado del Evento']]];
-      if (d.tipo_evento === 'Inundación') ev.push(['Origen', d.v['Origen']]);
-      if (d.tipo_evento !== 'Movimiento en masa') ev.push(['Nivel del agua', d.v['Nivel del Agua']], ['Tendencia del agua', d.v['Tendencia del Agua']]);
+      var ev = [['Fenómeno causal', d.fenomeno || ''], ['Evento adverso', d.evento || d.tipo_evento], ['Estado del evento', d.v['Estado del Evento']]];
+      if (d.v['Origen']) ev.push(['Origen', d.v['Origen']]);
+      if ((typeof Eventos !== 'undefined' && Eventos.conAgua(d.tipo_evento)) || d.v['Nivel del Agua']) ev.push(['Nivel del agua', d.v['Nivel del Agua']], ['Tendencia del agua', d.v['Tendencia del Agua']]);
       ev.push(['Descripción del evento', d.v['Descripción']]);
       h.tabla([{ w: 34 }, { w: 66 }], ev, { clave: true });
       h.seccion('Personas y viviendas');
