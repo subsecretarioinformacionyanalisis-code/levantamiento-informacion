@@ -73,7 +73,7 @@
   // ----------------------------------------------------------------
   var S = {
     sesion: null, eventos: [], eventosHora: null, fichas: [], parroquias: null,
-    ficha: null, paso: 1, mapa: null, gpsWatch: null, pila: []
+    ficha: null, paso: 1, mapa: null, gpsWatch: null, pila: [], fondoMapa: 'base'
   };
   var VACIO = {};
   var LISTAS = ['Origen', 'Nivel del Agua', 'Tendencia del Agua', 'Estado del Evento', 'Solicitud de Cierre',
@@ -89,8 +89,9 @@
   VACIO['Caracterización Técnica'] = {};
 
   function cargarDatos() {
-    return Promise.all([DB.kvGet('sesion'), DB.kvGet('eventos'), DB.kvGet('eventosHora'), DB.todos('fichas'), DB.kvGet('authError')]).then(function (r) {
+    return Promise.all([DB.kvGet('sesion'), DB.kvGet('eventos'), DB.kvGet('eventosHora'), DB.todos('fichas'), DB.kvGet('authError'), DB.kvGet('fondoMapa')]).then(function (r) {
       S.sesion = r[0] || null; S.eventos = r[1] || []; S.eventosHora = r[2] || null; S.fichas = r[3] || []; S.authError = r[4] || '';
+      S.fondoMapa = r[5] === 'satelite' ? 'satelite' : 'base';
     });
   }
 
@@ -923,8 +924,14 @@
 
   // Imagen del mapa para el reporte: mapa base SNGR (datos de OpenStreetMap) con el sitio y la afectación encima.
   // Usa las teselas descargadas en el teléfono o, con señal, las del servidor. Si no hay mapa, devuelve null.
-  // Teselas de OpenStreetMap compuestas en un lienzo (con señal), con la afectación encima
-  function imagenOSM(d, ANCHO, ALTO) {
+  // Fondos con señal para el reporte: OpenStreetMap o la imagen satelital de Esri, según el fondo elegido en el mapa
+  var FONDOS_REPORTE = {
+    base: { url: function (z, x, y) { return 'https://tile.openstreetmap.org/' + z + '/' + x + '/' + y + '.png'; }, atrib: '© colaboradores de OpenStreetMap' },
+    satelite: { url: function (z, x, y) { return CONFIG.TESELAS_SATELITE.replace('{z}', z).replace('{y}', y).replace('{x}', x); }, atrib: CONFIG.TESELAS_SATELITE_ATRIB }
+  };
+  // Teselas compuestas en un lienzo (con señal), con la afectación encima
+  function imagenOSM(d, ANCHO, ALTO, fondo) {
+    var F = FONDOS_REPORTE[fondo] || FONDOS_REPORTE.base;
     var pts = puntosReporte(d);
     function px(lat, lon, z) { var n = 256 * Math.pow(2, z), r = lat * Math.PI / 180; return [(lon + 180) / 360 * n, (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n]; }
     var z = 18, lat0 = d.lat;
@@ -947,12 +954,12 @@
         img.crossOrigin = 'anonymous';
         img.onload = function () { clearTimeout(fin); try { g.drawImage(img, t[0] * 256 - x0, t[1] * 256 - y0, 256, 256); cargadas++; } catch (e) {} ok(); };
         img.onerror = function () { clearTimeout(fin); ok(); };
-        img.src = 'https://tile.openstreetmap.org/' + z + '/' + t[0] + '/' + t[1] + '.png';
+        img.src = F.url(z, t[0], t[1]);
       });
     })).then(function () {
       if (cargadas < lista.length * 0.6) return null;
       var P = function (lat, lon) { var q = px(lat, lon, z); return [q[0] - x0, q[1] - y0]; };
-      dibujarAfectacion(g, d, P, 156543.03392 * Math.cos(lat0 * Math.PI / 180) / Math.pow(2, z), ANCHO, ALTO, '© colaboradores de OpenStreetMap');
+      dibujarAfectacion(g, d, P, 156543.03392 * Math.cos(lat0 * Math.PI / 180) / Math.pow(2, z), ANCHO, ALTO, F.atrib);
       try { return { datos: cv.toDataURL('image/jpeg', 0.88), w: ANCHO, h: ALTO }; } catch (e) { return null; }
     });
   }
@@ -1040,10 +1047,14 @@
       return { datos: cv.toDataURL('image/jpeg', 0.85), w: ANCHO, h: ALTO };
     }
   }
-  // Mapa del reporte inicial (vertical): OpenStreetMap con señal; sin señal, el mapa base SNGR descargado; si no hay, croquis
-  function conMapa(d) {
+  // Mapa del reporte inicial (vertical), con el fondo elegido en el mapa: satelital u OpenStreetMap con señal.
+  // Si el satelital no carga se usa OpenStreetMap; sin señal, el mapa base SNGR descargado; si no hay, croquis.
+  function conMapa(d, fondo) {
     var W = 640, H = 720;
-    var osm = navigator.onLine ? imagenOSM(d, W, H).catch(function () { return null; }) : Promise.resolve(null);
+    fondo = fondo || S.fondoMapa;
+    var osm = !navigator.onLine ? Promise.resolve(null) : imagenOSM(d, W, H, fondo).catch(function () { return null; }).then(function (m) {
+      return m || (fondo === 'satelite' ? imagenOSM(d, W, H, 'base').catch(function () { return null; }) : null);
+    });
     return osm.then(function (m) { return m || imagenMapaReporte(d, W, H); }).then(function (m) { d.mapa = m; return d; }).catch(function () { return d; });
   }
   function nombreArchivo(base, id, ext) { return base + '_' + String(id).replace(/[^A-Za-z0-9-]/g, '') + '_' + sello() + '.' + ext; }
@@ -1052,7 +1063,7 @@
     return DB.porIndice('fotos', 'id_visita', f.id_visita).then(function (fs) {
       var tipo = f.tipo === 'INICIAL' ? 'Registro inicial' : f.tipo === 'ACTUALIZACION' ? 'Actualización' : 'Corrección';
       if (aviso == null) aviso = f.estado === 'enviada' ? '' : 'Ficha aún no enviada al servidor (' + ({ borrador: 'borrador', pendiente: 'pendiente de envío', error: 'con error' }[f.estado] || f.estado) + ').';
-      return conMapa(datosReporte(eventoDeFicha(f), fs.filter(function (x) { return x.blob; }), tipo, aviso)).then(ReportePDF.inicial);
+      return conMapa(datosReporte(eventoDeFicha(f), fs.filter(function (x) { return x.blob; }), tipo, aviso), f.fondo_mapa).then(ReportePDF.inicial);
     });
   }
   function nombreReporte(f) { return (f.codigo_reporte || nombreArchivo('Reporte', f.id_evento, '')).replace(/\.$/, ''); }
@@ -1816,8 +1827,17 @@
   function crearMapa(div, centro, zoom) {
     var mapa = L.map(div, { zoomControl: true, attributionControl: true, zoomAnimation: false, fadeAnimation: false, markerZoomAnimation: false, maxZoom: 19 });
     // Mapa base propio (funciona sin señal en las áreas descargadas); la imagen satelital solo con señal
-    var base = MapaBase.capa().addTo(mapa);
+    var base = MapaBase.capa();
     var sat = L.tileLayer(CONFIG.TESELAS_SATELITE, { maxZoom: 19, maxNativeZoom: 18, attribution: CONFIG.TESELAS_SATELITE_ATRIB });
+    // Se abre con el último fondo elegido; el elegido es el que lleva el reporte (y queda guardado en la ficha abierta)
+    var ficha = S.ficha && div && div.id === 'mapaFicha' ? S.ficha : null;
+    var elegido = (ficha && ficha.fondo_mapa) || S.fondoMapa;
+    (elegido === 'satelite' ? sat : base).addTo(mapa);
+    mapa.on('baselayerchange', function (ev) {
+      S.fondoMapa = ev.layer === sat ? 'satelite' : 'base';
+      DB.kvSet('fondoMapa', S.fondoMapa).catch(function () {});
+      if (ficha) ficha.fondo_mapa = S.fondoMapa;
+    });
     var capas = { 'Mapa base': base, 'Satélite (requiere señal)': sat };
     var extra = {};
     if (S.parroquias) {
