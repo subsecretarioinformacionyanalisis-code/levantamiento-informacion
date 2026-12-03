@@ -186,3 +186,52 @@ var MapaBase = (function () {
   return { capa: capa, indice: indice, planificar: planificar, descargar: descargar, borrar: borrar, descargados: descargados,
            teselasDeArea: teselasDeArea, fuente: fuente };
 })();
+
+/* Botones en todos los mapas de la app: la casita muestra el Ecuador completo con Galápagos
+   y el de ubicación centra el mapa en la posición actual del teléfono (solo la muestra, no mueve el sitio del evento). */
+(function () {
+  var ECUADOR = [[-5.05, -92.05], [1.7, -75.15]];
+  var CASA = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" fill="currentColor"/></svg>';
+  var MIRA = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4" stroke="currentColor" stroke-width="2"/></svg>';
+  var css = document.createElement('style');
+  css.textContent = '.ctl-mapa a{display:flex!important;align-items:center;justify-content:center;width:34px!important;height:34px!important;line-height:34px!important;color:#013254!important;cursor:pointer}' +
+    '.ctl-mapa a.buscando{color:#b45309!important;animation:ctlParpadeo 1s infinite}@keyframes ctlParpadeo{50%{opacity:.35}}' +
+    '.punto-yo{width:16px;height:16px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.35),0 0 8px rgba(26,115,232,.8)}';
+  document.head.appendChild(css);
+  function boton(barra, html, titulo, fn) {
+    var a = L.DomUtil.create('a', '', barra);
+    a.href = '#'; a.innerHTML = html; a.title = titulo; a.setAttribute('role', 'button'); a.setAttribute('aria-label', titulo);
+    L.DomEvent.disableClickPropagation(a);
+    L.DomEvent.on(a, 'click', function (e) { L.DomEvent.preventDefault(e); fn(a); });
+    return a;
+  }
+  L.Map.addInitHook(function () {
+    var mapa = this, capaYo = null;
+    var ctl = L.control({ position: 'topleft' });
+    ctl.onAdd = function () {
+      var barra = L.DomUtil.create('div', 'leaflet-bar ctl-mapa');
+      boton(barra, CASA, 'Ver el Ecuador completo', function () { mapa.fitBounds(ECUADOR, { padding: [8, 8] }); });
+      boton(barra, MIRA, 'Ir a mi ubicación', function (a) {
+        if (!navigator.geolocation) { alert('Este teléfono no permite obtener la ubicación.'); return; }
+        a.classList.add('buscando');
+        navigator.geolocation.getCurrentPosition(function (p) {
+          a.classList.remove('buscando');
+          var ll = [p.coords.latitude, p.coords.longitude], prec = Math.round(p.coords.accuracy || 0);
+          if (capaYo) mapa.removeLayer(capaYo);
+          capaYo = L.layerGroup([
+            L.circle(ll, { radius: prec, color: '#1a73e8', weight: 1, fillOpacity: .12, interactive: false }),
+            L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="punto-yo"></div>', iconSize: [22, 22], iconAnchor: [11, 11] }), interactive: true })
+              .bindTooltip('Mi ubicación' + (prec ? ' (±' + prec + ' m)' : ''))
+          ]).addTo(mapa);
+          mapa.setView(ll, Math.max(mapa.getZoom(), 16));
+        }, function (err) {
+          a.classList.remove('buscando');
+          alert(err && err.code === 1 ? 'Active el permiso de ubicación para la app.' : 'No se pudo obtener la ubicación. Intente en un lugar abierto.');
+        }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 10000 });
+      });
+      return barra;
+    };
+    // Se agrega cuando el mapa ya tiene vista, debajo de los botones de zoom
+    mapa.whenReady(function () { ctl.addTo(mapa); });
+  });
+})();
