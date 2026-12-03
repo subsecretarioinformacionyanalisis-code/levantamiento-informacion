@@ -292,13 +292,3 @@ table.resumen td { border-bottom: 1px solid #e3e7ec; padding: 6px 4px; vertical-
   @page { size: A4; margin: 14mm; }
 }
 
-/* Evento adverso (Catálogo Nacional SNGR): la barra de color identifica el fenómeno causal */
-.etq-sub { font-size: 13px; font-weight: 700; color: var(--tinta2, #4a5a70); text-transform: uppercase; letter-spacing: .03em; margin: 12px 0 6px; }
-.ev-buscar { width: 100%; min-height: var(--toque); padding: 10px 12px; border: 2px solid var(--linea, #d6d9de); border-radius: var(--radio); font-size: 16px; }
-.ev-op, .ev-fenbtn { text-align: left; border-left: 6px solid var(--fen, #7f7f7f) !important; }
-.ev-op b { color: var(--azul); margin-right: 4px; }
-.ev-lista { margin-top: 8px; }
-.ev-elegido { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 2px solid var(--azul); border-radius: var(--radio); background: var(--azul-claro); }
-.ev-elegido > div { flex: 1; min-width: 0; }
-.ev-fen { width: 8px; align-self: stretch; border-radius: 4px; }
-#evVolver { margin-top: 10px; }

@@ -1236,7 +1236,7 @@
       '<p class="muted" id="msgParr"></p>' +
       campoTexto('Sector', 'Sector o barrio', 'Ej.: Barrio La Merced, calle principal', true);
     enlazarTexto(abajo);
-    S.evCambiando = false; S.evFen = ''; S.evBusca = '';
+    S.evClase = '';
     selectorEvento($('#selEvento', cuerpo));
     S.selProv = codProvincia(); S.selCant = codCanton();
     pintarSelectsDPA();
@@ -1247,71 +1247,50 @@
     if (f.tipo === 'INICIAL' && !(f.ubicacion && f.ubicacion.aceptada)) iniciarGPS();
   }
 
-  // Evento adverso según el Catálogo Nacional (Resolución SNGR-312-2025): fenómeno causal, tipo y subtipo.
-  // Arriba los frecuentes (un toque) y un buscador; abajo la lista completa por fenómeno causal.
+  // Evento adverso según el Catálogo Nacional (Resolución SNGR-312-2025), en tres listas en cascada:
+  // clase de evento, tipo de evento adverso y subtipo (solo si el tipo tiene). El fenómeno causal se asigna solo.
   function selectorEvento(cont) {
     var f = S.ficha, v = f.valores, t = Eventos.porNombre(v['Tipo de Evento']);
-    var boton = function (x) {
-      return '<button type="button" class="op ev-op" data-tipoev="' + x.id + '" style="--fen:' + x.fen.col + '"><b>' + x.id + '</b> ' + esc(x.n) + '</button>';
+    var ant = !t && EVENTO_ANTERIOR[v['Tipo de Evento']];
+    var clase = t ? t.clase : (S.evClase || (ant ? ant.clase : ''));
+    var tipos = [];
+    EVENTOS_ADVERSOS.forEach(function (fe) { fe.t.forEach(function (x) { if (x.c === clase) tipos.push(Eventos.porId(x.id)); }); });
+    var fen = t ? t.fen.n : (tipos.length ? tipos[0].fen.n : '');
+    var opc = function (val, txt, sel) { return '<option value="' + esc(val) + '"' + (sel ? ' selected' : '') + '>' + esc(txt) + '</option>'; };
+    var h = '<div class="campo"><label for="evClase">Clase de evento <span class="oblig">*</span></label><select id="evClase">' + opc('', 'Seleccione la clase de evento', !clase) +
+      EVENTOS_ADVERSOS.map(function (fe) {
+        var cs = []; fe.t.forEach(function (x) { if (cs.indexOf(x.c) < 0) cs.push(x.c); });
+        return '<optgroup label="' + esc(fe.n) + '">' + cs.map(function (c) { return opc(c, c, c === clase); }).join('') + '</optgroup>';
+      }).join('') + '</select></div>';
+    h += '<div class="campo"><label for="evTipo">Tipo de evento adverso <span class="oblig">*</span></label><select id="evTipo"' + (clase ? '' : ' disabled') + '>' +
+      opc('', clase ? 'Seleccione el tipo de evento' : 'Primero elija la clase de evento', !t) +
+      tipos.map(function (x) { return opc(x.id, x.id + ' ' + x.n, t && t.id === x.id); }).join('') + '</select>' +
+      (ant && !t ? '<p class="muted">Ficha anterior al catálogo (' + esc(v['Tipo de Evento']) + '): elija el tipo.</p>' : '') + '</div>';
+    var subs = t ? t.sub : [];
+    h += '<div class="campo"><label for="evSub">Subtipo de evento adverso <span class="muted">(opcional)</span></label><select id="evSub"' + (subs.length ? '' : ' disabled') + '>' +
+      (subs.length ? opc('', 'Sin especificar', !v['Subtipo']) + subs.map(function (x) { return opc(x[1], x[0] + ' ' + x[1], v['Subtipo'] === x[1]); }).join('') +
+        opc(SUBTIPO_NO_DETERMINADO, SUBTIPO_NO_DETERMINADO, v['Subtipo'] === SUBTIPO_NO_DETERMINADO)
+        : opc('', t ? 'Este tipo no tiene subtipos' : 'Se habilita si el tipo tiene subtipos', true)) + '</select></div>';
+    h += '<p class="muted" id="evFen">Fenómeno causal: <b>' + esc(fen || 'se asigna al elegir la clase') + '</b></p>';
+    cont.innerHTML = h;
+    $('#evClase', cont).onchange = function () {
+      S.evClase = this.value;
+      if (t && t.clase !== this.value) elegirTipo(null);
+      selectorEvento(cont);
     };
-    var h = '<div class="campo"><div class="etq">Evento adverso <span class="oblig">*</span> <span class="muted">Catálogo Nacional SNGR</span></div>';
-    if (v['Tipo de Evento'] && !S.evCambiando) {
-      h += '<div class="ev-elegido"><span class="ev-fen" style="background:' + (t ? t.fen.col : '#7f7f7f') + '"></span><div><b>' + esc(t ? t.id + ' ' + t.n : v['Tipo de Evento']) + '</b><br>' +
-        '<span class="muted">' + esc(Eventos.fenomenoDe(v['Tipo de Evento']) + (t ? ' · ' + t.clase : ' · ficha anterior al catálogo')) + '</span></div>' +
-        '<button type="button" class="btn chico" id="evCambiar">Cambiar</button></div>';
-      if (t && t.sub.length) {
-        h += '<div class="etq" style="margin-top:10px">Subtipo <span class="muted">(opcional)</span></div><div class="opciones">' +
-          t.sub.concat([['', SUBTIPO_NO_DETERMINADO]]).map(function (x) {
-            return '<button type="button" class="op' + (v['Subtipo'] === x[1] ? ' sel' : '') + '" data-subtipo="' + esc(x[1]) + '">' + (x[0] ? '<b>' + x[0] + '</b> ' : '') + esc(x[1]) + '</button>';
-          }).join('') + '</div>';
-      }
-    } else {
-      h += '<input type="search" id="evBuscar" class="ev-buscar" placeholder="Buscar: deslizamiento, incendio, sismo…" value="' + esc(S.evBusca) + '" autocomplete="off">';
-      if (S.evBusca.trim().length >= 2) {
-        var r = Eventos.buscar(S.evBusca);
-        h += '<div class="opciones ev-lista">' + (r.length ? r.map(boton).join('') : '<p class="muted">No hay eventos con ese nombre.</p>') + '</div>';
-      } else {
-        h += '<div class="etq-sub">Frecuentes</div><div class="opciones ev-lista">' + EVENTOS_FRECUENTES.map(function (id) { return boton(Eventos.porId(id)); }).join('') + '</div>' +
-          '<div class="etq-sub">Todos, por fenómeno causal</div><div class="opciones">' + EVENTOS_ADVERSOS.map(function (x) {
-            return '<button type="button" class="op ev-fenbtn' + (S.evFen === x.id ? ' sel' : '') + '" data-fen="' + x.id + '" style="--fen:' + x.col + '">' + esc(x.n) + '</button>';
-          }).join('') + '</div>';
-        if (S.evFen) {
-          var fe = EVENTOS_ADVERSOS.filter(function (x) { return x.id === S.evFen; })[0];
-          h += '<div class="opciones ev-lista">' + fe.t.map(function (x) { return boton(Eventos.porId(x.id)); }).join('') + '</div>';
-        }
-      }
-      if (S.evCambiando) h += '<button type="button" class="btn chico" id="evVolver">Mantener el evento elegido</button>';
+    $('#evTipo', cont).onchange = function () { elegirTipo(this.value ? Eventos.porId(this.value) : null); selectorEvento(cont); };
+    $('#evSub', cont).onchange = function () { v['Subtipo'] = this.value; guardar(); };
+    function elegirTipo(nuevo) {
+      var antes = v['Tipo de Evento'], n = nuevo ? nuevo.n : '';
+      if (antes === n) return;
+      v['Tipo de Evento'] = n; v['Subtipo'] = '';
+      // El origen ya lo indica el subtipo; nivel y tendencia del agua solo en inundación y aluvión
+      v['Origen'] = '';
+      if (!Eventos.conAgua(n)) { v['Nivel del Agua'] = ''; v['Tendencia del Agua'] = ''; }
+      guardar();
+      if (n && S.mostrarMapa) S.mostrarMapa(nuevo.sub.length > 0);
+      if (S.alTipo) S.alTipo();
     }
-    cont.innerHTML = h + '</div>';
-    if ($('#evCambiar', cont)) $('#evCambiar', cont).onclick = function () { S.evCambiando = true; S.evBusca = ''; S.evFen = t ? t.fen.id : ''; selectorEvento(cont); };
-    if ($('#evVolver', cont)) $('#evVolver', cont).onclick = function () { S.evCambiando = false; selectorEvento(cont); };
-    if ($('#evBuscar', cont)) $('#evBuscar', cont).oninput = function () {
-      S.evBusca = this.value; var pos = this.selectionStart;
-      selectorEvento(cont); var i = $('#evBuscar', cont); i.focus(); try { i.setSelectionRange(pos, pos); } catch (e) {}
-    };
-    $$('[data-fen]', cont).forEach(function (b) { b.onclick = function () { S.evFen = S.evFen === b.getAttribute('data-fen') ? '' : b.getAttribute('data-fen'); selectorEvento(cont); }; });
-    $$('[data-tipoev]', cont).forEach(function (b) {
-      b.onclick = function () {
-        var nuevo = Eventos.porId(b.getAttribute('data-tipoev')), antes = v['Tipo de Evento'];
-        v['Tipo de Evento'] = nuevo.n;
-        if (antes !== nuevo.n) v['Subtipo'] = '';
-        // El origen ya lo indica el subtipo; nivel y tendencia del agua solo en inundación y aluvión
-        v['Origen'] = '';
-        if (!Eventos.conAgua(nuevo.n)) { v['Nivel del Agua'] = ''; v['Tendencia del Agua'] = ''; }
-        guardar();
-        S.evCambiando = false; S.evBusca = '';
-        selectorEvento(cont);
-        if (S.mostrarMapa) S.mostrarMapa();
-        if (antes !== nuevo.n && S.alTipo) S.alTipo();
-      };
-    });
-    $$('[data-subtipo]', cont).forEach(function (b) {
-      b.onclick = function () {
-        var x = b.getAttribute('data-subtipo');
-        v['Subtipo'] = v['Subtipo'] === x ? '' : x; guardar();
-        $$('[data-subtipo]', cont).forEach(function (y) { y.classList.toggle('sel', y.getAttribute('data-subtipo') === v['Subtipo']); });
-      };
-    });
   }
 
   function campoTexto(campo, etiqueta, ph, sinAyuda) {
@@ -1639,17 +1618,18 @@
     // Orden: tipo de evento; al elegirlo aparecen provincia, cantón y parroquia en una fila, el sector y el mapa
     var f = S.ficha, oculto = f.tipo === 'INICIAL' && !f.valores['Tipo de Evento'];
     cuerpo.innerHTML = '<div id="ubic"></div>' +
-      '<p class="muted" id="pideTipo"' + (oculto ? '' : ' hidden') + '>Elija el tipo de evento para abrir el mapa.</p>' +
+      '<p class="muted" id="pideTipo"' + (oculto ? '' : ' hidden') + '>Elija la clase y el tipo de evento para abrir el mapa.</p>' +
       '<div id="bloqueMapa"' + (oculto ? ' hidden' : '') + '><div id="ubicAbajo"></div>' +
       '<div class="mapa-caja" id="cajaMapa"><div id="herr"></div><div class="mapa" id="mapaFicha"></div><div id="gps"></div></div>' +
       '<p class="muted ayuda-zonas" id="subZonas"></p><div id="geoms"></div></div>';
     pasoUbicacion($('#ubic'), $('#ubicAbajo'));
     editorZonas();
     textoZonas();
-    S.mostrarMapa = function () {
+    S.mostrarMapa = function (sinDesplazar) {
       var b = $('#bloqueMapa'); if (!b || !b.hidden) return;
       b.hidden = false; $('#pideTipo').hidden = true;
-      setTimeout(function () { b.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
+      // Si falta elegir el subtipo, la pantalla se queda en las listas
+      if (!sinDesplazar) setTimeout(function () { b.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
       if (S.mapa) {
         S.mapa.invalidateSize();
         var e = S.gpsEstado || {};
