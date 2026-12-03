@@ -1048,15 +1048,34 @@
   }
   function nombreArchivo(base, id, ext) { return base + '_' + String(id).replace(/[^A-Za-z0-9-]/g, '') + '_' + sello() + '.' + ext; }
   // PDF de una ficha del teléfono (antes o después de enviarla)
+  function generarPdfFicha(f, aviso) {
+    return DB.porIndice('fotos', 'id_visita', f.id_visita).then(function (fs) {
+      var tipo = f.tipo === 'INICIAL' ? 'Registro inicial' : f.tipo === 'ACTUALIZACION' ? 'Actualización' : 'Corrección';
+      if (aviso == null) aviso = f.estado === 'enviada' ? '' : 'Ficha aún no enviada al servidor (' + ({ borrador: 'borrador', pendiente: 'pendiente de envío', error: 'con error' }[f.estado] || f.estado) + ').';
+      return conMapa(datosReporte(eventoDeFicha(f), fs.filter(function (x) { return x.blob; }), tipo, aviso)).then(ReportePDF.inicial);
+    });
+  }
+  function nombreReporte(f) { return (f.codigo_reporte || nombreArchivo('Reporte', f.id_evento, '')).replace(/\.$/, ''); }
   function pdfDeFicha(f) {
     if (!f.ubicacion || f.ubicacion.lat == null) { toast('La ficha aún no tiene ubicación'); return; }
     toast('Generando el reporte…', 1500);
-    DB.porIndice('fotos', 'id_visita', f.id_visita).then(function (fs) {
-      var tipo = f.tipo === 'INICIAL' ? 'Registro inicial' : f.tipo === 'ACTUALIZACION' ? 'Actualización' : 'Corrección';
-      var aviso = f.estado === 'enviada' ? '' : 'Ficha aún no enviada al servidor (' + ({ borrador: 'borrador', pendiente: 'pendiente de envío', error: 'con error' }[f.estado] || f.estado) + ').';
-      return conMapa(datosReporte(eventoDeFicha(f), fs.filter(function (x) { return x.blob; }), tipo, aviso)).then(ReportePDF.inicial);
-    }).then(function (b) { ofrecerArchivo(b, (f.codigo_reporte || nombreArchivo('Reporte', f.id_evento, '')).replace(/\.$/, '') + '.pdf', 'Reporte inicial'); })
+    generarPdfFicha(f).then(function (b) { ofrecerArchivo(b, nombreReporte(f) + '.pdf', 'Reporte inicial'); })
       .catch(function (e) { toast('No se pudo generar el reporte: ' + e.message); });
+  }
+  // Al enviar el reporte se generan el PDF y las capas SHP; se guardan en el teléfono y se suben al servidor después de la ficha
+  function prepararArchivos(f) {
+    if (f.tipo === 'CORRECCION' || !f.ubicacion || f.ubicacion.lat == null) return Promise.resolve();
+    var base = nombreReporte(f), lista = [];
+    return generarPdfFicha(f, '').then(function (pdf) { if (pdf) lista.push({ tipo: 'PDF', nombre: base + '.pdf', blob: pdf, estado: 'pendiente' }); })
+      .catch(function (e) { informarError('reporte-pdf', e && (e.stack || e.message) || e); })
+      .then(function () {
+        try { var shp = capasShp([eventoAdmin(eventoDeFicha(f))]); if (shp) lista.push({ tipo: 'SHP', nombre: base + '_SHP.zip', blob: shp, estado: 'pendiente' }); }
+        catch (e) { informarError('reporte-shp', e && (e.stack || e.message) || e); }
+        if (!lista.length) return;
+        return DB.kvSet('arch:' + f.id_visita, lista).then(function () { return DB.kvGet('archCola'); }).then(function (c) {
+          c = (c || []).filter(function (x) { return x !== f.id_visita; }); c.push(f.id_visita); return DB.kvSet('archCola', c);
+        });
+      });
   }
   function shpDeFicha(f) {
     if (!f.ubicacion || f.ubicacion.lat == null) { toast('La ficha aún no tiene ubicación'); return; }
@@ -2153,7 +2172,7 @@
         '<div class="fotos" id="listaFotos" style="margin-top:12px"></div></div>';
     }
     h += '<div class="tarjeta"><h2>Resumen</h2><div id="bloqueos"></div><table class="resumen" id="resumen"></table></div>' +
-      '<button class="btn accion" id="enviar">Enviar ficha</button>' +
+      '<button class="btn accion" id="enviar">Enviar reporte</button>' +
       '<div class="tarjeta"><h2>Reporte de esta ficha</h2><p class="muted">Funciona sin señal. También puede generarlo después desde "Mis fichas".</p>' +
       '<div class="fila-btn"><button class="btn" id="fPdf">Reporte PDF</button><button class="btn" id="fShp">Capas SHP</button></div></div>';
     cuerpo.innerHTML = h;
@@ -2314,15 +2333,18 @@
         // Solo se envían los tipos que cambiaron en esta visita, cada uno con su conjunto completo
         f.geometrias_envio = geometriasAEnviar(f, false);
       }
-      f.estado = 'pendiente';
-      f.encolada = ahoraISO();
-      f.error = '';
-      return guardar();
+      var m0 = modal('<h2>Preparando el reporte…</h2><p class="muted">Se generan el reporte PDF y las capas SHP para enviarlos con la ficha.</p>');
+      return prepararArchivos(f).then(function () {
+        f.estado = 'pendiente';
+        f.encolada = ahoraISO();
+        f.error = '';
+        return guardar();
+      });
     }).then(function () {
       if ('serviceWorker' in navigator) navigator.serviceWorker.ready.then(function (r) { if (r.sync) r.sync.register('enviar-fichas').catch(function () {}); });
       var enLinea = navigator.onLine;
       var m = modal('<h2>' + (enLinea ? 'Enviando…' : 'Guardada en el teléfono') + '</h2><p id="mTxt">' +
-        (enLinea ? 'La ficha queda como enviada solo cuando el servidor confirma que la recibió.' : 'Se enviará automáticamente cuando haya señal.') + '</p>' +
+        (enLinea ? 'El reporte queda como enviado solo cuando el servidor confirma que lo recibió.' : 'Se enviará automáticamente cuando haya señal.') + ' El reporte PDF y las capas SHP se guardan también en las carpetas del servidor.</p>' +
         '<div class="fila-btn"><button class="btn" id="mPdf">Reporte PDF</button><button class="btn" id="mShp">Capas SHP</button></div>' +
         '<button class="btn primario" id="mOk">Ir al inicio</button>');
       var fEnv = S.ficha;
@@ -2333,7 +2355,7 @@
         Sync.sincronizar().then(function (r) {
           return DB.get('fichas', f.id_visita).then(function (g) {
             if (!$('#mTxt')) return;
-            if (g.estado === 'enviada') $('#mTxt').innerHTML = '✓ El servidor recibió la ficha.' + (g.avisos && g.avisos.length ? '<br><b>' + esc(g.avisos.join('. ')) + '</b>' : '') + (r.fotos ? '<br>Fotos enviadas: ' + r.fotos : '');
+            if (g.estado === 'enviada') $('#mTxt').innerHTML = '✓ El servidor recibió el reporte.' + (g.avisos && g.avisos.length ? '<br><b>' + esc(g.avisos.join('. ')) + '</b>' : '') + (r.fotos ? '<br>Fotos enviadas: ' + r.fotos : '') + (r.archivos ? '<br>Reporte PDF y capas SHP guardados: ' + r.archivos : '');
             else if (g.estado === 'error') $('#mTxt').innerHTML = '<span style="color:var(--error)"><b>El servidor rechazó la ficha:</b> ' + esc(g.error) + '</span><br>Ábrala desde Mis fichas para corregirla.';
             else $('#mTxt').textContent = 'No se pudo enviar ahora. Quedó guardada y se enviará cuando haya señal.';
           });

@@ -86,7 +86,7 @@ var Sync = (function () {
     if (corriendo) return actual.then(function () { return sincronizar(); });
     corriendo = true;
     avisar({ tipo: 'inicio' });
-    var sesion, enviadas = 0, resumen = { ok: true, enviadas: 0, fotos: 0, errores: 0 };
+    var sesion, enviadas = 0, resumen = { ok: true, enviadas: 0, fotos: 0, archivos: 0, errores: 0 };
 
     actual = DB.kvGet('sesion').then(function (s) {
       sesion = s;
@@ -156,6 +156,39 @@ var Sync = (function () {
           }, function (e) { if (e.red) { resumen.ok = false; resumen.motivo = e.message; return false; } return true; });
         });
       }, Promise.resolve(true));
+    }).then(function (seguir) {
+      if (seguir === false) return;
+      // 4. Reporte PDF y capas SHP de las fichas ya recibidas por el servidor
+      return Promise.all([DB.kvGet('archCola'), DB.todos('fichas')]).then(function (res) {
+        var cola = res[0] || [], enviadas = {};
+        res[1].forEach(function (f) { if (f.estado === 'enviada') enviadas[f.id_visita] = true; });
+        return cola.filter(function (id) { return enviadas[id]; }).reduce(function (p, id) {
+          return p.then(function (sigue) {
+            if (sigue === false) return false;
+            return DB.kvGet('arch:' + id).then(function (lista) {
+              lista = lista || [];
+              return lista.reduce(function (q, a) {
+                return q.then(function (sg) {
+                  if (sg === false || a.estado === 'enviada') return sg;
+                  return base64DeBlob(a.blob).then(function (b64) {
+                    return post(cred(sesion, { accion: 'subirArchivo', archivo: { id_visita: id, tipo: a.tipo, nombre: a.nombre, base64: b64 } }), 180000);
+                  }).then(function (r) {
+                    if (!r.ok && (r.auth || r.ocupado)) { resumen.ok = false; resumen.motivo = r.error; return false; }
+                    if (r.ok) { a.estado = 'enviada'; a.enlace = r.enlace; resumen.archivos++; } else if (!r.reintentar) a.estado = 'error';
+                    return true;
+                  }, function (e) { if (e.red) { resumen.ok = false; resumen.motivo = e.message; return false; } return true; });
+                });
+              }, Promise.resolve(true)).then(function (sg) {
+                var listos = lista.every(function (a) { return a.estado !== 'pendiente'; });
+                if (!listos) return DB.kvSet('arch:' + id, lista).then(function () { return sg; });
+                // Todo subido: se libera el espacio del teléfono y se quita de la cola
+                return DB.kvSet('arch:' + id, null).then(function () { return DB.kvGet('archCola'); })
+                  .then(function (c) { return DB.kvSet('archCola', (c || []).filter(function (x) { return x !== id; })); }).then(function () { return sg; });
+              });
+            });
+          });
+        }, Promise.resolve(true));
+      });
     }).then(function () {
       if (resumen.enviadas) return refrescarEventos(sesion).catch(function () {});
     }).then(function () {
