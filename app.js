@@ -226,7 +226,7 @@
   function entrarCon(sesion) {
     S.sesion = sesion; sesion.desde = Date.now();
     return DB.kvSet('sesion', sesion).then(function () { return DB.kvSet('authError', ''); }).then(function () {
-      if (sesion.correo && sesion.correo !== 'ADMINISTRADOR') DB.kvSet('ultimoCorreo', sesion.correo);
+      if (sesion.correo) DB.kvSet('ultimoCorreo', sesion.correo);
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
       return Sync.sincronizar();
     }).then(cargarDatos).then(vistaInicio);
@@ -304,13 +304,11 @@
         cuerpo = '<div class="tarjeta">' + campoAcc('correo', 'Correo electrónico', 'email', 'autocomplete="username" inputmode="email" value="' + esc(ultimo || '') + '"') +
           campoAcc('clave', 'Clave', 'password', 'autocomplete="current-password"') +
           '<button class="btn primario" id="go">Ingresar</button>' +
-          '<button class="btn" id="olvide" style="border:0">Olvidé mi clave</button></div>' +
-          '<p style="text-align:center"><button class="btn chico" id="admin" style="border:0;margin:auto">Ingresar con código de administrador</button></p>';
+          '<button class="btn" id="olvide" style="border:0">Olvidé mi clave</button></div>';
       } else if (pestana === 'registro') {
-        cuerpo = '<div class="tarjeta"><p class="muted">Con correo institucional (@gestionderiesgos.gob.ec) el acceso es inmediato al verificar el correo. Con otro correo, el administrador debe aprobarlo.</p>' +
+        cuerpo = '<div class="tarjeta"><p class="muted">Le enviaremos un código de 6 dígitos para verificar su correo. Con correo institucional (@gestionderiesgos.gob.ec) el acceso es inmediato al verificarlo; con otro correo, el administrador de usuarios debe aprobarlo.</p>' +
           camposPerfil(null) +
           campoAcc('correo', 'Correo electrónico', 'email', 'autocomplete="email" inputmode="email"') +
-          campoAcc('inst', 'Institución', 'text', 'placeholder="Ej.: SNGR, GAD Santa Cruz, Cuerpo de Bomberos"') +
           campoAcc('clave', 'Clave (mínimo 8 caracteres)', 'password', 'autocomplete="new-password"') +
           campoAcc('clave2', 'Repita la clave', 'password', 'autocomplete="new-password"') +
           '<button class="btn accion" id="go">Crear cuenta</button></div>';
@@ -321,7 +319,6 @@
       var go = $('#go');
       if (pestana === 'ingresar') {
         $('#olvide').onclick = function () { vistaRecuperar($('#correo').value.trim()); };
-        $('#admin').onclick = vistaAdmin;
         go.onclick = function () {
           var correo = $('#correo').value.trim(), clave = $('#clave').value;
           if (!correo || !clave) return msgAcc('Ingrese su correo y su clave.');
@@ -335,10 +332,11 @@
             });
         };
       } else if (pestana === 'registro') {
+        enlazarPerfil();
         go.onclick = function () {
           var pf = leerPerfil(); if (pf.error) return msgAcc(esc(pf.error));
-          var d = Object.assign(pf.perfil, { correo: $('#correo').value.trim(), institucion: $('#inst').value.trim(), clave: $('#clave').value });
-          if (!d.correo || !d.institucion || !d.clave) return msgAcc('Complete todos los campos.');
+          var d = Object.assign(pf.perfil, { correo: $('#correo').value.trim(), clave: $('#clave').value });
+          if (!d.correo || !d.clave) return msgAcc('Complete todos los campos.');
           if (d.clave.length < 8) return msgAcc('La clave debe tener al menos 8 caracteres.');
           if (d.clave !== $('#clave2').value) return msgAcc('Las claves no coinciden.');
           if (sinSenal()) return;
@@ -358,29 +356,42 @@
   function camposPerfil(p) {
     p = p || {};
     var opc = function (lista, val, vacio) { return (vacio ? '<option value="">' + vacio + '</option>' : '') + lista.map(function (o) { return '<option' + (o === val ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join(''); };
-    return '<div class="fila-dos">' + campoAcc('pNom', 'Nombres', 'text', 'autocomplete="given-name" value="' + esc(p.nombres || '') + '"') +
+    var sub = CATALOGOS['Subsecretaría'];
+    return '<div class="campo"><label for="pCargo">Perfil</label><select id="pCargo">' + opc(CATALOGOS['Cargo'], p.cargo, 'Elija su perfil') + '</select>' +
+      '<p class="muted" style="margin:6px 0 0;font-size:14px">Subsecretario y director: regístrese con el correo institucional del cargo.</p></div>' +
+      '<div class="campo"><label for="pSub">Subsecretaría</label><select id="pSub">' + opc(sub, p.subsecretaria || (sub.length === 1 ? sub[0] : ''), sub.length > 1 ? 'Elija la subsecretaría' : '') + '</select></div>' +
+      '<div class="campo" id="cDir"' + (p.cargo === 'Subsecretario/a' ? ' hidden' : '') + '><label for="pDir">Dirección</label><select id="pDir">' + opc(CATALOGOS['Dirección'], p.direccion, 'Elija la dirección') + '</select></div>' +
+      '<div class="fila-dos">' + campoAcc('pNom', 'Nombres', 'text', 'autocomplete="given-name" value="' + esc(p.nombres || '') + '"') +
       campoAcc('pApe', 'Apellidos', 'text', 'autocomplete="family-name" value="' + esc(p.apellidos || '') + '"') + '</div>' +
-      '<div class="campo"><label for="pCargo">Cargo</label><select id="pCargo">' + opc(CATALOGOS['Cargo'], p.cargo, 'Elija su cargo') + '</select></div>' +
       '<div class="campo"><label for="pTit">Título profesional</label><input type="text" id="pTit" list="lTit" value="' + esc(p.titulo || '') + '" placeholder="Ej.: Ingeniero geólogo" autocomplete="off">' +
       '<datalist id="lTit">' + CATALOGOS['Título Profesional'].map(function (o) { return '<option value="' + esc(o) + '">'; }).join('') + '</datalist></div>' +
       '<div class="campo"><label for="pAbr">Abreviatura para la firma</label><select id="pAbr">' + opc(CATALOGOS['Abreviatura'], p.abreviatura, 'Sin abreviatura') + '</select></div>';
   }
+  // Subsecretario: solo la subsecretaría. Director y analista: subsecretaría y dirección
+  function enlazarPerfil() {
+    $('#pCargo').onchange = function () { $('#cDir').hidden = this.value === 'Subsecretario/a'; };
+  }
   function leerPerfil() {
-    var p = { nombres: $('#pNom').value.trim(), apellidos: $('#pApe').value.trim(), cargo: $('#pCargo').value, titulo: $('#pTit').value.trim(), abreviatura: $('#pAbr').value };
+    var p = { cargo: $('#pCargo').value, subsecretaria: $('#pSub').value, direccion: $('#pCargo').value === 'Subsecretario/a' ? '' : $('#pDir').value,
+              nombres: $('#pNom').value.trim(), apellidos: $('#pApe').value.trim(), titulo: $('#pTit').value.trim(), abreviatura: $('#pAbr').value };
+    if (!p.cargo) return { error: 'Elija su perfil.' };
+    if (!p.subsecretaria) return { error: 'Elija la subsecretaría.' };
+    if (p.cargo !== 'Subsecretario/a' && !p.direccion) return { error: 'Elija la dirección.' };
     if (p.nombres.length < 2) return { error: 'Ingrese sus nombres.' };
     if (p.apellidos.length < 2) return { error: 'Ingrese sus apellidos.' };
-    if (!p.cargo) return { error: 'Elija su cargo.' };
     if (p.titulo.length < 3) return { error: 'Ingrese su título profesional.' };
     return { perfil: p };
   }
-  function perfilCompleto() { return esAdmin() || !!(S.sesion && S.sesion.perfil && S.sesion.perfil.completo); }
-  // Sesiones abiertas antes de la versión 2.6: se consulta el perfil al servidor
+  function perfilCompleto() { return !!(S.sesion && S.sesion.perfil && S.sesion.perfil.completo); }
+  // Una vez por apertura de la app se consulta el perfil al servidor: el cargo y el acceso pueden cambiar en la matriz de usuarios
   function consultarPerfil() {
-    if (esAdmin() || !S.sesion || S.sesion.perfil || S.perfilConsultado || !navigator.onLine) return Promise.resolve(false);
+    if (!S.sesion || S.perfilConsultado || !navigator.onLine) return Promise.resolve(false);
     S.perfilConsultado = true;
     return Sync.post(Sync.cred(S.sesion, { accion: 'validarTecnico' }), 15000).then(function (r) {
       if (!r || !r.ok || !r.perfil) return false;
-      S.sesion.perfil = r.perfil; return guardarSesion().then(function () { return true; });
+      var antes = JSON.stringify(S.sesion.perfil || null);
+      S.sesion.perfil = r.perfil; S.sesion.nombre = r.nombre || S.sesion.nombre;
+      return guardarSesion().then(function () { return antes !== JSON.stringify(r.perfil); });
     }).catch(function () { return false; });
   }
   function guardarSesion() {
@@ -392,6 +403,7 @@
     limpiarVista(); titulo('Mi perfil', vistaInicio);
     $('#vista').innerHTML = '<div class="aviso info">Estos datos salen en el encabezado y la firma del reporte inicial. El código del reporte usa sus iniciales.</div>' +
       '<div class="tarjeta">' + camposPerfil(S.sesion.perfil) + '<button class="btn primario" id="go">Guardar perfil</button></div><div id="msg"></div>';
+    enlazarPerfil();
     $('#go').onclick = function () {
       var pf = leerPerfil(); if (pf.error) return msgAcc(esc(pf.error));
       if (sinSenal()) return;
@@ -400,26 +412,9 @@
         if (!r.ok) throw new Error(r.error);
         S.sesion.perfil = r.perfil; S.sesion.nombre = r.nombre;
         return guardarSesion();
-      }).then(function () { toast('Perfil guardado'); if (despues) despues(); else vistaInicio(); })
+        if (r.aviso) S.avisoPerfil = r.aviso;
+      }).then(function () { toast(S.avisoPerfil || 'Perfil guardado'); S.avisoPerfil = ''; if (despues) despues(); else vistaInicio(); })
         .catch(function (e) { ocupado($('#go'), false); msgAcc(esc(e.message)); });
-    };
-  }
-
-  // Código único de administrador: todos los permisos
-  function vistaAdmin() {
-    limpiarVista(); marca(true); titulo('Administrador', function () { vistaAcceso('ingresar'); });
-    $('#vista').innerHTML = '<div class="tarjeta"><p class="muted">Código único de administrador (hoja Configuración, CODIGO_ADMINISTRADOR).</p>' +
-      campoAcc('adm', 'Código de administrador', 'password', 'autocomplete="off" autocapitalize="characters"') +
-      '<button class="btn primario" id="go">Ingresar</button></div><div id="msg"></div>';
-    $('#go').onclick = function () {
-      var c = $('#adm').value.trim().toUpperCase(); if (!c) return;
-      ocupado($('#go'), true);
-      if (!navigator.onLine) return entrarSinSenal('ADMINISTRADOR', c, $('#go'));
-      Sync.post({ accion: 'ingresarAdmin', codigo: c }, 20000).then(function (r) { return tratarAcceso(r, 'ADMINISTRADOR', c); })
-        .catch(function (e) {
-          if (e && e.red) return entrarSinSenal('ADMINISTRADOR', c, $('#go'));
-          ocupado($('#go'), false); msgAcc(esc(e.message));
-        });
     };
   }
 
@@ -498,11 +493,11 @@
       '<button class="btn primario" id="actualizar">Actualizar un evento</button>' +
       '<button class="btn" id="enviarYa"' + (pend.length ? '' : ' disabled') + '>Enviar ahora</button>' +
       '<button class="btn" data-ir="mis">Mis fichas</button>' +
-      (esAdmin() ? '<div class="tarjeta adm" style="margin-top:14px"><h2>Administración</h2><button class="btn primario" data-ir="todas">Todas las fichas levantadas</button><button class="btn" data-ir="reportes">Reporte y descargas (PDF, SHP, Excel)</button></div>' : '') +
+      (esAdmin() ? '<div class="tarjeta adm" style="margin-top:14px"><h2>' + (S.sesion.perfil.cargo === 'Subsecretario/a' ? 'Subsecretaría' : 'Dirección') + '</h2><button class="btn primario" data-ir="todas">Todas las fichas levantadas</button><button class="btn" data-ir="reportes">Reporte y descargas (PDF, SHP, Excel)</button></div>' : '') +
       '<div class="tarjeta" style="margin-top:14px"><h2>Herramientas</h2>' +
       '<button class="btn" data-ir="mapaoff">Preparar mapa sin conexión</button>' +
       '<button class="btn" data-ir="respaldo">Respaldo entre teléfonos</button>' +
-      (esAdmin() ? '' : '<button class="btn" data-ir="perfil">Mi perfil</button>') +
+      '<button class="btn" data-ir="perfil">Mi perfil</button>' +
       '<p class="muted" style="margin-top:12px">Sesión: <b>' + esc(S.sesion.nombre || '') + '</b> (' + esc(S.sesion.codigo) + ')</p>' +
       '<button class="btn peligro chico" id="salir">Cerrar sesión</button></div>';
     $('#vista').innerHTML = h;
@@ -569,7 +564,8 @@
   // Administrador: todas las fichas levantadas, reporte y capas SHP
   // (datos del servidor; sin señal se usan los últimos descargados)
   // ================================================================
-  function esAdmin() { return !!(S.sesion && String(S.sesion.codigo).toUpperCase() === 'ADMINISTRADOR'); }
+  // Subsecretario y directores: todas las fichas, reportes y descargas
+  function esAdmin() { return !!(S.sesion && S.sesion.perfil && S.sesion.perfil.acceso === 'total'); }
   var ESTADO_ANTERIOR = { 'En curso': 'Activo', 'En atención': 'Activo', 'Estabilizado': 'Sin evolución', 'Cerrado': 'Sin evolución' };
   // Registros anteriores a la versión 2.1: si tenían cifras, mayor a 0 es Sí
   function hayDe(v, campo, cifras) {
@@ -673,16 +669,26 @@
       (e._hp === 'Sí' ? '<span class="chip amb">Personas afectadas</span>' : '') + (e._hv === 'Sí' ? '<span class="chip amb">Viviendas afectadas</span>' : '') +
       (e._hi === 'Sí' ? '<span class="chip amb">Infraestructura esencial</span>' : '') + (e.posible_duplicado ? '<span class="chip rojo">Posible duplicado</span>' : '');
   }
+  var UNIDADES = ['Subsecretaría'].concat(CATALOGOS['Dirección']);
   function vistaTodasFichas() {
     limpiarVista(); marcar('todas'); titulo('Todas las fichas', vistaInicio);
-    $('#vista').innerHTML = '<div id="faMsg"></div><div id="faFiltros"></div><p class="muted" id="faCuenta"></p><div id="faLista"></div>';
+    $('#vista').innerHTML = '<div id="faMsg"></div><div id="faFiltros"></div><div class="campo"><label for="faUni">Unidad que registró</label><select id="faUni"><option value="">Todas las unidades</option>' +
+      UNIDADES.map(function (u) { return '<option' + (S.faUni === u ? ' selected' : '') + '>' + esc(u) + '</option>'; }).join('') + '</select></div>' +
+      '<p class="muted" id="faCuenta"></p><div id="faLista"></div>';
+    $('#faUni').onchange = function () { S.faUni = this.value; pintar(); };
     function pintar() {
-      var l = eventosFiltrados().sort(function (a, b) { return msDe(b.ultima_obs) - msDe(a.ultima_obs); });
+      var l = eventosFiltrados().filter(function (e) { return !S.faUni || (e.unidad || 'Sin dirección') === S.faUni; })
+        .sort(function (a, b) { return msDe(b.ultima_obs) - msDe(a.ultima_obs); }).slice(0, 300);
       $('#faCuenta').textContent = l.length + ' evento(s) · ' + l.reduce(function (s, e) { return s + (e.visitas || []).length; }, 0) + ' ficha(s) entre registros iniciales y actualizaciones';
-      $('#faLista').innerHTML = l.slice(0, 300).map(function (e) {
-        return '<button class="item" data-id="' + esc(e.id_evento) + '"><div class="t">' + esc(e.sector || 'Sin sector') + ' <span class="muted" style="font-weight:500">· ' + esc(e.id_evento) + '</span></div>' +
-          '<div class="s">' + esc(e.parroquia) + ', ' + esc(e.canton) + (e.provincia ? ', ' + esc(e.provincia) : '') + ' · ' + (e.visitas || []).length + ' ficha(s) · última ' + fechaLegible(e.ultima_obs) + (e.tecnico_ultima ? ' por ' + esc(e.tecnico_ultima) : '') + '</div>' + chipsAdmin(e) + '</button>';
-      }).join('') + (l.length > 300 ? '<p class="muted">Se muestran los 300 más recientes. Use los filtros para acotar.</p>' : '') || '<p class="muted">No hay eventos con estos filtros.</p>';
+      // Un apartado por unidad: subsecretaría y cada dirección, con su conteo
+      $('#faLista').innerHTML = UNIDADES.concat(['Sin dirección']).map(function (u) {
+        var g = l.filter(function (e) { return (e.unidad || 'Sin dirección') === u; });
+        if (!g.length) return '';
+        return '<h3 class="grupo-unidad">' + esc(u) + ' <span class="muted">(' + g.length + ')</span></h3>' + g.map(function (e) {
+          return '<button class="item" data-id="' + esc(e.id_evento) + '"><div class="t">' + esc(e.sector || 'Sin sector') + ' <span class="muted" style="font-weight:500">· ' + esc(e.id_evento) + '</span></div>' +
+            '<div class="s">' + esc(e.parroquia) + ', ' + esc(e.canton) + (e.provincia ? ', ' + esc(e.provincia) : '') + ' · ' + (e.visitas || []).length + ' ficha(s) · última ' + fechaLegible(e.ultima_obs) + (e.tecnico_ultima ? ' por ' + esc(e.tecnico_ultima) : '') + '</div>' + chipsAdmin(e) + '</button>';
+        }).join('');
+      }).join('') + (l.length >= 300 ? '<p class="muted">Se muestran los 300 más recientes. Use los filtros para acotar.</p>' : '') || '<p class="muted">No hay eventos con estos filtros.</p>';
       $$('#faLista .item').forEach(function (b) { b.onclick = function () { vistaEventoAdmin(b.getAttribute('data-id')); }; });
     }
     filtrosAdmin($('#faFiltros'), pintar, true);
@@ -1122,7 +1128,7 @@
   // Código del reporte: RI, iniciales del primer nombre y del primer apellido, fecha y hora de la inspección
   function iniciales(p) {
     var x = function (t) { return String(t || '').trim().charAt(0); };
-    var s = p ? x(p.nombres) + x(p.apellidos) : (esAdmin() ? 'ADM' : String(S.sesion.nombre || '').split(/\s+/).slice(0, 2).map(x).join(''));
+    var s = p ? x(p.nombres) + x(p.apellidos) : String(S.sesion.nombre || '').split(/\s+/).slice(0, 2).map(x).join('');
     s = s.toUpperCase().replace(/Ñ/g, '\u0000').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\u0000/g, 'Ñ').replace(/[^A-ZÑ]/g, '');
     return s || 'X';
   }
