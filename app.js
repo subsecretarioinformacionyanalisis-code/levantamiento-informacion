@@ -522,7 +522,7 @@
       '<button class="btn primario" id="actualizar">Actualizar un evento</button>' +
       '<button class="btn" id="enviarYa"' + (pend.length ? '' : ' disabled') + '>Enviar ahora</button>' +
       '<button class="btn" data-ir="mis">Mis fichas</button>' +
-      (esAdmin() ? '<div class="tarjeta adm" style="margin-top:14px"><h2>' + (S.sesion.perfil.cargo === 'Subsecretario/a' ? 'Subsecretaría' : 'Dirección') + '</h2><button class="btn primario" data-ir="todas">Todas las fichas levantadas</button><button class="btn" data-ir="reportes">Reporte y descargas (PDF, SHP, Excel)</button></div>' : '') +
+      (esAdmin() ? '<div class="tarjeta adm" style="margin-top:14px"><h2>' + (S.sesion.perfil.cargo === 'Subsecretario/a' ? 'Subsecretaría' : S.sesion.perfil.cargo === 'Director/a' ? 'Dirección' : 'Administración') + '</h2><button class="btn primario" data-ir="todas">Todas las fichas levantadas</button><button class="btn" data-ir="reportes">Reporte y descargas (PDF, SHP, Excel)</button></div>' : '') +
       '<div class="tarjeta" style="margin-top:14px"><h2>Herramientas</h2>' +
       '<button class="btn" data-ir="mapaoff">Preparar mapa sin conexión</button>' +
       '<button class="btn" data-ir="respaldo">Respaldo entre teléfonos</button>' +
@@ -742,7 +742,8 @@
         return '<div class="tarjeta"><b>' + esc(nombreGeo(g.tipo) + (g.detalle ? ': ' + g.detalle : '')) + '</b>' + (g.area_m2 ? '<br><span class="muted">Área ' + Math.round(g.area_m2).toLocaleString('es') + ' m²</span>' : '') + (g.longitud_m ? '<br><span class="muted">Longitud ' + metros(Number(g.longitud_m)) + '</span>' : '') + (g.nota ? '<br>' + esc(g.nota) : '') + '</div>';
       }).join('') : '<p class="muted">Solo el punto del sitio.</p>') +
       '<h3>Fichas de este evento</h3>' + (e.visitas || []).slice().reverse().map(function (x) {
-        return '<div class="tarjeta">' + esc(fechaLegible(x.fecha)) + ' · ' + esc(x.tipo) + '<br><span class="muted">' + esc(x.tecnico) + (x.corregida ? ' · corregida' : '') + '</span></div>';
+        return '<div class="tarjeta">' + esc(fechaLegible(x.fecha)) + ' · ' + esc(x.tipo) + '<br><span class="muted">' + esc(x.tecnico) + (x.corregida ? ' · corregida' : '') + '</span>' +
+          (x.id ? '<div class="fila-btn"><button class="btn chico" data-corr="' + esc(x.id) + '">Abrir y corregir</button></div>' : '') + '</div>';
       }).join('') +
       '<div class="fila-btn"><button class="btn" id="admPdf">Reporte PDF</button><button class="btn" id="admShp">Capas SHP</button></div>' +
       '<button class="btn primario" id="admAct">Actualizar este evento</button>';
@@ -752,8 +753,25 @@
     L.marker([e.lat, e.lon], { icon: ICONO_SITIO, interactive: false }).addTo(grupo);
     if (grupo.getLayers().length > 1) mapa.fitBounds(grupo.getBounds().pad(0.3), { maxZoom: 17 });
     $('#admAct').onclick = function () { nuevaFicha('ACTUALIZACION', e0); };
+    // Acceso total: abre la ficha completa del servidor (de cualquier analista) para corregirla
+    $('#vista').querySelectorAll('[data-corr]').forEach(function (b) {
+      b.onclick = function () { abrirFichaServidor(b.getAttribute('data-corr')); };
+    });
     $('#admPdf').onclick = function () { pdfDeEvento(e0); };
     $('#admShp').onclick = function () { shpDeEvento(e0); };
+  }
+
+  function abrirFichaServidor(idVisita) {
+    if (!navigator.onLine) { toast('Necesita señal para abrir una ficha del servidor'); return; }
+    var pend = S.fichas.find(function (f) { return f.tipo === 'CORRECCION' && f.corrige_visita === idVisita && f.estado !== 'enviada'; });
+    if (pend) { toast('Ya tiene una corrección en curso de esta ficha: la abro'); abrirFicha(pend); return; }
+    toast('Abriendo la ficha…', 1500);
+    Sync.post(Sync.cred(S.sesion, { accion: 'visitaCompleta', id_visita: idVisita }), 30000).then(function (r) {
+      if (!r || !r.ok) throw new Error((r && r.error) || 'sin respuesta');
+      var v = r.visita;
+      nuevaFicha('CORRECCION', null, { id_visita: v.id_visita, id_evento: v.id_evento, tipo: v.tipo,
+        valores: Object.assign(clon(VACIO), v.valores), ubicacion: v.ubicacion, geometrias: (v.geometrias || []).map(geomDeServidor) });
+    }).catch(function (e) { toast('No se pudo abrir la ficha: ' + (e.message || e)); });
   }
 
   // ---------------- Reporte, tabla y capas SHP ----------------
